@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { demoActivities } from "@/lib/demo-data";
 import { situation } from "@/lib/domain/schedule";
 import { createCsv, createXlsx } from "@/lib/export/xlsx";
+import { activeLot, lotActivities } from "@/lib/data";
 
 export async function GET(request: Request) {
-  const format = new URL(request.url).searchParams.get("format") ?? "csv";
-  const rows = demoActivities.map((item) => ({
+  const search = new URL(request.url).searchParams;
+  const format = search.get("format") ?? "csv";
+  const fallbackLot = await activeLot();
+  const activities = await lotActivities(search.get("lot") ?? fallbackLot.id);
+  const rows = activities.map((item) => ({
     codigo: item.code,
     actividad: item.name,
     fecha_objetivo_original: item.originalDate,

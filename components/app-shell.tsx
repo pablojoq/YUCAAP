@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 const links = [
   ["Hoy", "/hoy", "☀"],
   ["Panel", "/panel", "▦"],
-  ["Programa", "/lotes/lote-yuca-01/programa", "≡"],
+  ["Programa", "/programa", "≡"],
   ["Productos", "/productos", "◇"],
   ["Costos", "/costos", "₡"],
   ["Pendientes", "/pendientes", "!"],

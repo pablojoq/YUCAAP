@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { demoActivities, demoLot } from "@/lib/demo-data";
+import { activeLot, lotActivities } from "@/lib/data";
+import { situation } from "@/lib/domain/schedule";
 
 export const metadata = { title: "Hoy" };
 
-export default function TodayPage() {
-  const overdue = demoActivities.slice(0, 2);
-  const upcoming = demoActivities.slice(-2);
+export default async function TodayPage() {
+  const lot = await activeLot();
+  const activities = await lotActivities(lot.id);
+  const overdue = activities.filter((item) => situation(item) === "atrasada").slice(0, 2);
+  const upcoming = activities.filter((item) => ["programada", "en_ventana"].includes(situation(item))).slice(0, 2);
   return (
     <div className="content">
       <div className="page-head">
-        <div><span className="eyebrow">Lunes · 27 de julio</span><h1>Buenos días, Andrey</h1><p className="subtitle">{demoLot.code} · {demoLot.areaM2.toLocaleString("es-CR")} m² · {demoLot.plants.toLocaleString("es-CR")} plantas teóricas</p></div>
-        <Link className="button" href="/lotes/lote-yuca-01/ejecucion/rapido">＋ Registrar actividad</Link>
+        <div><span className="eyebrow">{new Intl.DateTimeFormat("es-CR", { dateStyle: "full" }).format(new Date())}</span><h1>Buenos días, Andrey</h1><p className="subtitle">{lot.code} · {lot.areaM2.toLocaleString("es-CR")} m² · {lot.plants.toLocaleString("es-CR")} plantas teóricas</p></div>
+        <Link className="button" href={`/lotes/${lot.id}/ejecucion/rapido`}>＋ Registrar actividad</Link>
       </div>
 
       <section className="section">
@@ -20,7 +23,7 @@ export default function TodayPage() {
             <article className="task" key={task.id}>
               <div className="date"><span>JUN</span><strong>{index ? "04" : "25"}</strong></div>
               <div><h3>{task.name}</h3><p>Ventana vencida · hace {index ? 18 : 27} días</p></div>
-              <Link className="button" href={`/lotes/lote-yuca-01/ejecucion/rapido?actividad=${task.id}`}>Registrar</Link>
+              <Link className="button" href={`/lotes/${lot.id}/ejecucion/rapido?actividad=${task.id}`}>Registrar</Link>
             </article>
           ))}
         </div>

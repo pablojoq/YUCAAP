@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { demoActivities, demoLot } from "@/lib/demo-data";
+import { activeLot, lotActivities } from "@/lib/data";
 import { pilotMetrics } from "@/lib/domain/metrics";
 
 export const metadata = { title: "Panel del propietario" };
 
-export default function OwnerDashboard() {
-  const metrics = pilotMetrics(demoActivities);
+export default async function OwnerDashboard() {
+  const lot = await activeLot();
+  const activities = await lotActivities(lot.id);
+  const metrics = pilotMetrics(activities);
   return (
     <div className="content">
       <div className="page-head">
@@ -28,10 +30,10 @@ export default function OwnerDashboard() {
           <div className="adoption-row"><header><span>Mediana de captura</span><strong>{metrics.medianSeconds} s</strong></header><div className="progress"><span style={{ width: `${Math.min(100, (metrics.medianSeconds / 90) * 100)}%` }} /></div><small className="muted">Meta ≤90 s</small></div>
         </section>
         <section className="card">
-          <span className="eyebrow">{demoLot.code}</span><h2 style={{ marginTop: ".35rem" }}>Cumplimiento interpretable</h2>
+          <span className="eyebrow">{lot.code}</span><h2 style={{ marginTop: ".35rem" }}>Cumplimiento interpretable</h2>
           <div className="metric"><div className="value">{metrics.mandatoryCompliance}%</div><small>Obligatorias ejecutadas, con parciales a 0,5</small></div>
           <p className="subtitle" style={{ marginTop: "1rem" }}>Condicionales 2/6 · Omitidas 2 · Canceladas 0. El ahorro nunca se muestra sin cumplimiento.</p>
-          <Link className="button secondary" href="/lotes/lote-yuca-01/programa" style={{ marginTop: "1rem" }}>Ver plan vs. real</Link>
+          <Link className="button secondary" href={`/lotes/${lot.id}/programa`} style={{ marginTop: "1rem" }}>Ver plan vs. real</Link>
         </section>
       </div>
 

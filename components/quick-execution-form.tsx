@@ -4,15 +4,18 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { quickExecutionSchema, type QuickExecutionInput } from "@/lib/domain/schemas";
 import { queueExecution } from "@/lib/offline-queue";
+import type { QuickProduct } from "@/lib/data";
 
 type Outcome = QuickExecutionInput["outcome"];
 
 export function QuickExecutionForm({
   activityId,
   activityName,
+  initialProducts,
 }: {
   activityId: string;
   activityName: string;
+  initialProducts: QuickProduct[];
 }) {
   const router = useRouter();
   const startedAt = useMemo(() => Date.now(), []);
@@ -20,11 +23,7 @@ export function QuickExecutionForm({
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [estimated, setEstimated] = useState(false);
   const [note, setNote] = useState("");
-  const [products, setProducts] = useState([
-    { plannedProductId: "verango", name: "Verango 50 SC", amount: "150 cc", applied: true },
-    { plannedProductId: "manager", name: "Manager 35 SC", amount: "60 cc", applied: true },
-    { plannedProductId: "tecnophy", name: "Tecnophy pH", amount: "30 cc", applied: true },
-  ]);
+  const [products, setProducts] = useState(initialProducts);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
