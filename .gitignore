@@ -1,0 +1,3 @@
+# Ignorar dependencias y archivos generados
+node_modules/
+.DS_Store
