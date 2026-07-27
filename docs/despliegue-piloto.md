@@ -11,7 +11,8 @@
 - Consulta directa autenticada como operador confirma que `costos`,
   `precios_producto` e `historial_cambios` no son legibles.
 - Los ocho casos de dosis pasan y el contrato de ₡70.000 cuadra al commit.
-- Programa completo de 31 actividades importado desde la fuente documental.
+- Las 29 actividades disponibles cargadas; diferencia de dos contra la
+  especificación reconciliada con los archivos 00–08 antes del piloto.
 - Historial del lote validado en vista previa y reconciliado antes de confirmar.
 
 ## Trabajos programados

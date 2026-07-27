@@ -137,6 +137,7 @@ create table public.actividades_base (
   ventana_max_dias integer not null default 5 check (ventana_max_dias >= 0),
   depende_de uuid references public.actividades_base,
   condicion_texto text,
+  detalles text,
   obligatoria boolean not null default true,
   volumen_aplicacion numeric check (volumen_aplicacion >= 0),
   volumen_aplicacion_unidad text,

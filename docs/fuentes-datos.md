@@ -7,19 +7,24 @@
 - Fuente declarada: sistema documental v3, archivos 00–08
 - Programa esperado: 31 actividades
 
-Esos archivos 00–08 no están en el repositorio ni entre los adjuntos
-disponibles. Por eso la semilla SQL contiene únicamente los casos que pueden
-derivarse sin ambigüedad de la especificación.
+Los archivos 00–08 no están disponibles. El archivo
+`Cronograma_Estandar_Yuca_DDS.md` sí está versionado y contiene 29 actividades
+operativas. Es la fuente de `supabase/seed.sql`.
 
-## PDF disponible
+La expectativa de 31 actividades de la especificación y las 29 actividades
+identificadas en el cronograma tienen una diferencia de dos. La semilla no
+inventa esas filas: deben reconciliarse contra los archivos 00–08.
 
-`CRONOGRAMA OPERATIVO DE MANEJO DE YUCA.pdf` describe otro ciclo:
+## PDF revisado durante la migración
+
+El archivo temporal `CRONOGRAMA OPERATIVO DE MANEJO DE YUCA.pdf` describía
+otro ciclo:
 
 - Siembra: 19 de septiembre de 2025
 - Espaciamiento: 1,4 × 0,60 m
 - Incluye aproximadamente 14 hitos hasta DDS 150–180.
 
-No se mezcla con el caso base porque cambiaría fechas, densidad y programa.
-Debe importarse como programa/ciclo independiente después de confirmar su
-organización y lote. El archivo se conserva sin modificaciones y no se incluye
-automáticamente en commits por pertenecer al usuario.
+No se mezcla como ciclo ejecutado porque cambiaría fechas y densidad. Sí sirvió
+como antecedente para el cronograma estándar. El PDF no forma parte del
+repositorio actual; para importarlo como ciclo independiente deberá adjuntarse
+de nuevo y confirmarse su organización y lote.
