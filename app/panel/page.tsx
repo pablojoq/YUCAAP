@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { activeLot, lotActivities } from "@/lib/data";
+import { activeLot, costsForLot, lotActivities, pendingForLot } from "@/lib/data";
 import { pilotMetrics } from "@/lib/domain/metrics";
 
 export const metadata = { title: "Panel del propietario" };
@@ -7,6 +7,8 @@ export const metadata = { title: "Panel del propietario" };
 export default async function OwnerDashboard() {
   const lot = await activeLot();
   const activities = await lotActivities(lot.id);
+  const costs = await costsForLot(lot);
+  const pending = await pendingForLot(lot.id);
   const metrics = pilotMetrics(activities);
   return (
     <div className="content">
@@ -18,8 +20,8 @@ export default async function OwnerDashboard() {
       <div className="grid metrics">
         <article className="card metric good"><small>Ejecutadas</small><div className="value">17/24</div><span className="pill green">71% del plan</span></article>
         <article className="card metric danger"><small>Vencidas</small><div className="value">2</div><span className="pill red">Atención hoy</span></article>
-        <article className="card metric"><small>Costo confirmado</small><div className="value">₡312.400</div><small>₡104,13 por m²</small></article>
-        <article className="card metric warn"><small>Por confirmar</small><div className="value">3</div><span className="pill amber">No suma al total</span></article>
+        <article className="card metric"><small>Costo confirmado</small><div className="value">{new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC", maximumFractionDigits: 0 }).format(costs.confirmed)}</div><small>{new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC" }).format(costs.confirmed / lot.areaM2)} por m²</small></article>
+        <article className="card metric warn"><small>Pendientes abiertos</small><div className="value">{pending.length}</div><span className="pill amber">{costs.unconfirmedCount} costos por confirmar</span></article>
       </div>
 
       <div className="grid two section">

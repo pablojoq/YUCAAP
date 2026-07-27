@@ -152,3 +152,94 @@ export async function productsForOrganization() {
     state: item.estado === "activo" ? "Activo" : "Descontinuado",
   }));
 }
+
+export type CostSummary = {
+  confirmed: number;
+  estimated: number;
+  unconfirmedCount: number;
+  perPlant: number;
+  rows: {
+    id: string;
+    description: string;
+    category: string;
+    amount: number;
+    state: "real" | "estimado" | "por_confirmar";
+  }[];
+};
+
+export async function costsForLot(lot: LotSummary): Promise<CostSummary> {
+  if (!hasSupabase()) {
+    return {
+      confirmed: 312400,
+      estimated: 28500,
+      unconfirmedCount: 3,
+      perPlant: 85.92,
+      rows: [
+        { id: "1", description: "Rastra · 2 pases", category: "Maquinaria", amount: 23333, state: "real" },
+        { id: "2", description: "Subsolado", category: "Maquinaria", amount: 23333, state: "real" },
+        { id: "3", description: "Encamado", category: "Maquinaria", amount: 23334, state: "real" },
+      ],
+    };
+  }
+  const supabase = await serverSupabase();
+  const { data } = await supabase
+    .from("costos")
+    .select("id, descripcion, categoria, monto, estado")
+    .eq("lote_id", lot.id)
+    .eq("es_grupo", false)
+    .is("eliminado_en", null)
+    .order("fecha_gasto", { ascending: false });
+  const rows = (data ?? []).map((item) => ({
+    id: item.id,
+    description: item.descripcion,
+    category: item.categoria,
+    amount: Number(item.monto),
+    state: item.estado as CostSummary["rows"][number]["state"],
+  }));
+  const confirmed = rows.filter((item) => item.state === "real").reduce((sum, item) => sum + item.amount, 0);
+  return {
+    confirmed,
+    estimated: rows.filter((item) => item.state === "estimado").reduce((sum, item) => sum + item.amount, 0),
+    unconfirmedCount: rows.filter((item) => item.state === "por_confirmar").length,
+    perPlant: lot.plants ? confirmed / lot.plants : 0,
+    rows,
+  };
+}
+
+export type PendingItem = {
+  id: string;
+  code: string;
+  missing: string;
+  type: string;
+  responsible: string;
+  ageDays: number;
+  priority: "baja" | "media" | "alta";
+};
+
+export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
+  if (!hasSupabase()) {
+    return [
+      { id: "1", code: "P-021", missing: "Confirmar fecha de ACT-032", type: "Operativo", responsible: "Andrey", ageDays: 41, priority: "alta" },
+      { id: "2", code: "P-024", missing: "Completar costo de desyerba", type: "Financiero", responsible: "Pablo", ageDays: 6, priority: "media" },
+      { id: "3", code: "P-025", missing: "Motivo de producto no aplicado", type: "Fitosanitario", responsible: "Andrey", ageDays: 2, priority: "media" },
+      { id: "4", code: "P-026", missing: "Confirmar variedad del lote", type: "Técnico", responsible: "Pablo", ageDays: 1, priority: "alta" },
+    ];
+  }
+  const supabase = await serverSupabase();
+  const { data } = await supabase
+    .from("pendientes")
+    .select("id, codigo, dato_faltante, tipo, prioridad, creado_en, responsable_id")
+    .eq("lote_id", lotId)
+    .in("estado", ["pendiente", "por_confirmar"])
+    .is("eliminado_en", null)
+    .order("creado_en");
+  return (data ?? []).map((item) => ({
+    id: item.id,
+    code: `P-${String(item.codigo).padStart(3, "0")}`,
+    missing: item.dato_faltante,
+    type: item.tipo,
+    responsible: item.responsable_id ? "Asignado" : "Sin asignar",
+    ageDays: Math.max(0, Math.floor((Date.now() - new Date(item.creado_en).getTime()) / 86_400_000)),
+    priority: item.prioridad as PendingItem["priority"],
+  }));
+}
