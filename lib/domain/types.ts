@@ -1,0 +1,76 @@
+export type Role = "propietario" | "operador";
+export type Dimension = "masa" | "volumen";
+export type DoseType =
+  | "superficie"
+  | "planta"
+  | "concentracion_mezcla"
+  | "tanque"
+  | "total";
+
+export type DoseInput = {
+  value: number;
+  unit: string;
+  type: DoseType;
+  productDimension: Dimension;
+  areaM2?: number;
+  plants?: number;
+  solutionVolumeL?: number;
+  mixtureBaseL?: number;
+  tankCount?: number;
+  densityGMl?: number;
+};
+
+export type DoseResult = {
+  ok: true;
+  original: { value: number; unit: string };
+  normalizedValue: number;
+  normalizedUnit: "g" | "ml";
+  displayValue: number;
+  displayUnit: string;
+};
+
+export type DoseError = {
+  ok: false;
+  code:
+    | "VARIABLE_REQUERIDA"
+    | "UNIDAD_INCOMPATIBLE"
+    | "DENSIDAD_REQUERIDA"
+    | "VALOR_INVALIDO";
+  message: string;
+  createsPending: true;
+};
+
+export type PlannedActivity = {
+  id: string;
+  code: string;
+  name: string;
+  originalDate: string;
+  scheduledDate: string;
+  windowMinDays: number;
+  windowMaxDays: number;
+  mandatory: boolean;
+  conditional?: boolean;
+  decision?: "ninguna" | "cancelada" | "no_requerida";
+  execution?: {
+    date: string;
+    outcome: "completa" | "parcial" | "no_realizada";
+    registeredAt: string;
+    direct: boolean;
+    durationSeconds: number;
+    complete: boolean;
+  };
+};
+
+export type ActivitySituation =
+  | "programada"
+  | "en_ventana"
+  | "atrasada"
+  | "ejecutada"
+  | "parcial"
+  | "cancelada"
+  | "no_requerida";
+
+export type CostAllocation = {
+  executionId: string;
+  amount: number;
+};

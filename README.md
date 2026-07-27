@@ -1,23 +1,40 @@
-# YucaApp
+# YucaApp — piloto de campo v2
 
-Una aplicación simple para llevar el control de las actividades en el cultivo de yuca.
+PWA para planificar lotes agrícolas, registrar labores en campo y comparar
+el plan con la ejecución y sus costos.
 
-## Características
+## Desarrollo
 
-- Registrar actividades con fecha, tipo, lote y notas.
-- Ver el historial de actividades.
-- Filtrar por tipo de actividad.
-- Guardar los datos en el navegador usando `localStorage`.
+Requiere Node.js 20 o posterior.
 
-## Uso
+```bash
+cp .env.example .env.local
+npm install
+npm run dev
+```
 
-1. Abre `index.html` en tu navegador.
-2. Registra una nueva actividad.
-3. Las actividades se almacenan localmente y aparecen en la tabla.
+Sin variables de Supabase la interfaz funciona en modo demostración. Para
+activar autenticación y datos reales:
 
-## Estructura
+1. Crear proyectos Supabase separados para desarrollo y producción.
+2. Ejecutar `supabase/migrations/0001_pilot.sql`.
+3. Cargar `supabase/seed.sql` en desarrollo.
+4. Configurar las variables de `.env.example`.
 
-- `index.html` — interfaz principal.
-- `styles.css` — estilos básicos.
-- `app.js` — lógica de registro y almacenamiento.
-- `.gitignore` — recomendaciones para control de versiones.
+## Verificación
+
+```bash
+npm run typecheck
+npm test
+npm run build
+```
+
+La migración contiene las restricciones y políticas RLS. Los motores de
+fechas, dosis, costos y métricas viven en `lib/domain` y no dependen de la UI.
+
+## Operación del piloto
+
+- Medición de señal: `docs/E0-conectividad.md`
+- Lista de despliegue: `docs/despliegue-piloto.md`
+- Criterios go/no-go: `docs/piloto-30-45-dias.md`
+- Prototipo anterior: tag Git `static-prototype-v0`
