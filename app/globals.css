@@ -184,6 +184,7 @@ tr:last-child td { border-bottom: 0; }
 .activity-products { display: grid; gap: .2rem; margin-top: .55rem; }
 .activity-products span { width: fit-content; padding: .22rem .45rem; border-radius: 6px; background: #edf3e8; color: #315c47; font-size: .72rem; }
 .activity-products.actual span { background: #e7edf4; color: #3c5063; }
+.activity-products .historical-product { background: #f7ded8; color: #8f3027; }
 .product-warning, .program-explainer { display: grid; gap: .3rem; margin-bottom: 1rem; }
 .product-warning span, .program-explainer span { line-height: 1.45; }
 .back-link { display: inline-block; margin-bottom: 1rem; color: var(--forest); font-size: .86rem; font-weight: 800; }

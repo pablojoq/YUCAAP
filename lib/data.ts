@@ -22,6 +22,7 @@ export type QuickProduct = {
   name: string;
   amount: string;
   applied: boolean;
+  state?: "activo" | "descontinuado";
 };
 
 export function hasSupabase() {
@@ -123,7 +124,7 @@ type DatabaseActivity = {
     id: string;
     cantidad_original: number | string;
     unidad_original: string;
-    productos: { nombre_comercial: string } | null;
+    productos: { nombre_comercial: string; estado: "activo" | "descontinuado" } | null;
   }[] | null;
   actividades_ejecutadas:
     | {
@@ -151,7 +152,7 @@ export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
   const { data, error } = await supabase
     .from("actividades_planificadas")
     .select(
-      "id, codigo, nombre, categoria, etapa, valor_momento, condicion_texto, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, planificada_productos(id, cantidad_original, unidad_original, productos(nombre_comercial)), actividades_ejecutadas(id, fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo, ejecucion_productos(aplicado, cantidad, unidad, motivo_no_aplicado, productos(nombre_comercial)))",
+      "id, codigo, nombre, categoria, etapa, valor_momento, condicion_texto, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, planificada_productos(id, cantidad_original, unidad_original, productos(nombre_comercial, estado)), actividades_ejecutadas(id, fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo, ejecucion_productos(aplicado, cantidad, unidad, motivo_no_aplicado, productos(nombre_comercial)))",
     )
     .eq("lote_id", lotId)
     .is("eliminado_en", null)
@@ -181,6 +182,7 @@ export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
       products: (item.planificada_productos ?? []).map((product) => ({
         id: product.id,
         name: product.productos?.nombre_comercial ?? "Producto sin nombre",
+        state: product.productos?.estado,
         plannedAmount: Number(product.cantidad_original),
         plannedUnit: product.unidad_original,
       })),
@@ -239,34 +241,43 @@ export async function plannedProducts(
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("planificada_productos")
-    .select("id, cantidad_original, unidad_original, productos(nombre_comercial)")
+    .select("id, cantidad_original, unidad_original, productos(nombre_comercial, estado)")
     .eq("planificada_id", plannedActivityId)
     .is("eliminado_en", null);
   return ((data ?? []) as unknown as {
     id: string;
     cantidad_original: number;
     unidad_original: string;
-    productos: { nombre_comercial: string } | null;
+    productos: { nombre_comercial: string; estado: "activo" | "descontinuado" } | null;
   }[]).map((item) => ({
     plannedProductId: item.id,
     name: item.productos?.nombre_comercial ?? "Producto",
     amount: `${item.cantidad_original} ${item.unidad_original}`,
-    applied: true,
+    applied: item.productos?.estado !== "descontinuado",
+    state: item.productos?.estado,
   }));
 }
 
 export async function productsForOrganization() {
-  if (!hasSupabase()) return demoProducts;
+  if (!hasSupabase()) return demoProducts.map((product) => ({ ...product, recipeCount: 1 }));
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("productos")
-    .select("nombre_comercial, categoria, dosis_recomendada_max, dosis_unidad, precio_referencia, estado")
+    .select("nombre_comercial, categoria, dosis_recomendada_max, dosis_unidad, precio_referencia, estado, actividad_base_productos(dosis, dosis_unidad)")
     .is("eliminado_en", null)
     .order("nombre_comercial");
-  return (data ?? []).map((item) => ({
+  return ((data ?? []) as unknown as {
+    nombre_comercial: string; categoria: string; dosis_recomendada_max: number | null; dosis_unidad: string | null;
+    precio_referencia: number | null; estado: string; actividad_base_productos: { dosis: number | string; dosis_unidad: string }[] | null;
+  }[]).map((item) => ({
     name: item.nombre_comercial,
     category: item.categoria,
-    dose: item.dosis_recomendada_max == null ? "Por confirmar" : `${item.dosis_recomendada_max} ${item.dosis_unidad ?? ""}`,
+    dose: item.actividad_base_productos?.length
+      ? item.actividad_base_productos.length === 1
+        ? `${item.actividad_base_productos[0].dosis} ${item.actividad_base_productos[0].dosis_unidad}`
+        : `${item.actividad_base_productos.length} recetas por actividad`
+      : item.dosis_recomendada_max == null ? "Por confirmar" : `${item.dosis_recomendada_max} ${item.dosis_unidad ?? ""}`,
+    recipeCount: item.actividad_base_productos?.length ?? 0,
     price: item.precio_referencia == null ? "Por confirmar" : new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC", maximumFractionDigits: 0 }).format(item.precio_referencia),
     state: item.estado === "activo" ? "Activo" : "Descontinuado",
   }));

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { lotActivities } from "@/lib/data";
+import { lotActivities, pendingForLot } from "@/lib/data";
 import { programMetrics } from "@/lib/domain/metrics";
 import { situation, windowDates } from "@/lib/domain/schedule";
 import { formatDate, situationLabels, situationTone } from "@/lib/presentation";
@@ -8,9 +8,10 @@ export const metadata = { title: "Cronograma del lote" };
 
 export default async function ProgramPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const activities = await lotActivities(id);
+  const [activities, pending] = await Promise.all([lotActivities(id), pendingForLot(id)]);
   const metrics = programMetrics(activities);
   const plannedProductCount = activities.reduce((total, activity) => total + (activity.products?.length ?? 0), 0);
+  const recipePending = pending.filter((item) => ["dosis_producto", "receta_actividad"].includes(item.field ?? ""));
 
   return (
     <>
@@ -35,6 +36,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
       </div>
 
       {plannedProductCount === 0 ? <div className="notice product-warning"><strong>Productos aún no vinculados</strong><span>Las actividades y fechas ya están cargadas, pero las recetas del Excel todavía no se han migrado a Supabase. Por eso no aparecen productos en este cronograma ni en el registro.</span></div> : null}
+      {recipePending.length ? <div className="notice product-warning"><strong>{recipePending.length} recetas requieren validación</strong><span>Los productos confirmados ya están calculados para este lote. Las dosis o recetas incompletas siguen separadas para evitar aplicaciones con datos inventados. <Link href={`/lotes/${id}/pendientes`}>Ver pendientes</Link></span></div> : null}
 
       <div className="table-wrap schedule-table">
         <table>
@@ -52,7 +54,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
                   <td>
                     <strong>{activity.name}</strong><br />
                     <small className="muted">{activity.code} · {activity.phase ?? activity.category ?? "Sin etapa"}</small>
-                    {activity.products?.length ? <div className="activity-products">{activity.products.map((product) => <span key={product.id}>{product.name} · {product.plannedAmount} {product.plannedUnit}</span>)}</div> : null}
+                    {activity.products?.length ? <div className="activity-products">{activity.products.map((product) => <span className={product.state === "descontinuado" ? "historical-product" : undefined} key={product.id}>{product.name} · {product.plannedAmount} {product.plannedUnit}{product.state === "descontinuado" ? " · histórico, confirmar sustitución" : ""}</span>)}</div> : null}
                   </td>
                   <td>{formatDate(window.start)}<br /><small className="muted">a {formatDate(window.end)}</small></td>
                   <td>{formatDate(activity.scheduledDate)}{activity.scheduledDate !== activity.originalDate ? <><br /><small className="muted">Original: {formatDate(activity.originalDate)}</small></> : null}</td>

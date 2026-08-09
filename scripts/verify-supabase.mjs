@@ -85,6 +85,9 @@ const { data: relationSample, error: relationError } = await supabase
   .from("actividades_planificadas")
   .select("id, planificada_productos(id, productos(nombre_comercial)), actividades_ejecutadas(id, ejecucion_productos(id, productos(nombre_comercial)))")
   .limit(1);
+const { data: plannedProductRows, error: plannedProductError } = await supabase
+  .from("planificada_productos")
+  .select("cantidad_original, unidad_original, productos(nombre_comercial), actividades_planificadas(codigo, lote_id, lotes(codigo))");
 const { data: pendingSample, error: pendingRelationError } = await supabase
   .from("pendientes")
   .select("id, actividades_ejecutadas(planificada_id)")
@@ -110,6 +113,23 @@ console.log(
         message: relationError?.message ?? null,
         plannedProductsInSample: relationSample?.[0]?.planificada_productos?.length ?? 0,
         executionProductsInSample: relationSample?.[0]?.actividades_ejecutadas?.[0]?.ejecucion_productos?.length ?? 0,
+      },
+      plannedProductRelations: {
+        ok: !plannedProductError,
+        message: plannedProductError?.message ?? null,
+        byLot: Object.fromEntries(
+          Object.entries(Object.groupBy(plannedProductRows ?? [], (row) => row.actividades_planificadas?.lotes?.codigo ?? "sin_lote"))
+            .map(([lot, rows]) => [lot, rows?.length ?? 0]),
+        ),
+        criticalSamples: (plannedProductRows ?? [])
+          .filter((row) => ["Estacas Valencia", "Verango 50 SC", "Tigsafos 5E"].includes(row.productos?.nombre_comercial ?? ""))
+          .map((row) => ({
+            lot: row.actividades_planificadas?.lotes?.codigo,
+            activity: row.actividades_planificadas?.codigo,
+            product: row.productos?.nombre_comercial,
+            amount: row.cantidad_original,
+            unit: row.unidad_original,
+          })),
       },
       pendingOriginRelation: {
         ok: !pendingRelationError,

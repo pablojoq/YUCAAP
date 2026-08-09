@@ -51,7 +51,7 @@ export function QuickExecutionForm({
       products: products.map((product) => ({
         plannedProductId: product.plannedProductId,
         applied: product.applied,
-        reason: product.applied ? undefined : "Sin existencia",
+        reason: product.applied ? undefined : product.state === "descontinuado" ? "Producto histórico; sustitución por confirmar" : "Sin existencia",
       })),
     });
 
@@ -129,7 +129,7 @@ export function QuickExecutionForm({
                 )
               }
             />
-            <span><strong>{product.name}</strong><br /><span className="muted">{product.amount}{!product.applied && " · motivo: sin existencia"}</span></span>
+            <span><strong>{product.name}</strong><br /><span className={product.state === "descontinuado" ? "danger-text" : "muted"}>{product.amount}{product.state === "descontinuado" ? " · histórico: confirme la sustitución" : !product.applied ? " · motivo: sin existencia" : ""}</span></span>
           </label>
         ))}
       </div>

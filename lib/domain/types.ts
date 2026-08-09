@@ -58,6 +58,7 @@ export type PlannedActivity = {
   products?: {
     id: string;
     name: string;
+    state?: "activo" | "descontinuado";
     plannedAmount: number;
     plannedUnit: string;
   }[];

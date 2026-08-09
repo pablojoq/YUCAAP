@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createLotSchema } from "@/lib/domain/schemas";
+import { calculatePlannedQuantity } from "@/lib/domain/recipe";
 import { generateScheduleDate, theoreticalPlants } from "@/lib/domain/schedule";
 import { serverSupabase } from "@/lib/supabase/server";
 
@@ -91,9 +92,12 @@ export async function POST(request: Request) {
       condicion_texto: activity.condicion_texto,
       depende_de: activity.depende_de ? ids.get(activity.depende_de) ?? null : null,
       obligatoria: activity.obligatoria,
-      volumen_solucion_l: activity.volumen_aplicacion != null && activity.volumen_aplicacion_unidad?.toLowerCase() === "l/ha"
-        ? Number(activity.volumen_aplicacion) * input.areaM2 / 10_000
-        : null,
+      volumen_solucion_l: activity.volumen_aplicacion == null ? null
+        : activity.volumen_aplicacion_unidad?.toLowerCase() === "l/ha"
+          ? Number(activity.volumen_aplicacion) * input.areaM2 / 10_000
+          : activity.volumen_aplicacion_unidad?.toLowerCase() === "l/mezcla"
+            ? Number(activity.volumen_aplicacion)
+            : null,
       decision: "ninguna",
       origen: "programa_base",
     };
@@ -105,5 +109,48 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `No se pudo generar el cronograma: ${scheduleError.message}` }, { status: 409 });
   }
 
-  return NextResponse.json({ id: lot.id, activities: plannedRows.length, program: `${program.nombre} v${program.version}` }, { status: 201 });
+  const { data: baseProducts, error: baseProductsError } = await supabase
+    .from("actividad_base_productos")
+    .select("actividad_base_id, producto_id, dosis, dosis_unidad, dosis_tipo")
+    .in("actividad_base_id", baseActivities.map((activity) => activity.id))
+    .is("eliminado_en", null);
+  if (baseProductsError) {
+    await supabase.from("lotes").update({ eliminado_en: new Date().toISOString() }).eq("id", lot.id);
+    return NextResponse.json({ error: `No se pudieron copiar las recetas: ${baseProductsError.message}` }, { status: 409 });
+  }
+
+  const plantBase = input.realPlants ?? theoretical;
+  const plannedByBase = new Map(plannedRows.map((activity) => [activity.actividad_base_id, activity]));
+  const plannedProducts = (baseProducts ?? []).flatMap((recipe) => {
+    const activity = plannedByBase.get(recipe.actividad_base_id);
+    if (!activity?.id) return [];
+    const quantity = calculatePlannedQuantity({
+      dose: Number(recipe.dosis),
+      doseUnit: recipe.dosis_unidad,
+      doseType: recipe.dosis_tipo,
+      areaM2: input.areaM2,
+      plants: plantBase,
+      solutionVolumeL: activity.volumen_solucion_l,
+    });
+    if (!quantity) return [];
+    return [{
+      organizacion_id: membership.organizacion_id,
+      planificada_id: activity.id,
+      producto_id: recipe.producto_id,
+      cantidad_original: quantity.value,
+      unidad_original: quantity.unit,
+      cantidad_normalizada: quantity.normalizedValue,
+      unidad_normalizada: quantity.normalizedUnit,
+      dosis_tipo: recipe.dosis_tipo,
+    }];
+  });
+  if (plannedProducts.length) {
+    const { error: plannedProductError } = await supabase.from("planificada_productos").insert(plannedProducts);
+    if (plannedProductError) {
+      await supabase.from("lotes").update({ eliminado_en: new Date().toISOString() }).eq("id", lot.id);
+      return NextResponse.json({ error: `No se pudieron calcular los productos: ${plannedProductError.message}` }, { status: 409 });
+    }
+  }
+
+  return NextResponse.json({ id: lot.id, activities: plannedRows.length, products: plannedProducts.length, program: `${program.nombre} v${program.version}` }, { status: 201 });
 }
