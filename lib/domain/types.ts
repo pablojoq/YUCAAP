@@ -44,6 +44,10 @@ export type PlannedActivity = {
   id: string;
   code: string;
   name: string;
+  category?: string;
+  phase?: string;
+  dayOffset?: number;
+  detail?: string;
   originalDate: string;
   scheduledDate: string;
   windowMinDays: number;
@@ -64,6 +68,7 @@ export type PlannedActivity = {
 export type ActivitySituation =
   | "programada"
   | "en_ventana"
+  | "pendiente_decision"
   | "atrasada"
   | "ejecutada"
   | "parcial"

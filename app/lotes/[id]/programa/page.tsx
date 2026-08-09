@@ -1,49 +1,66 @@
 import Link from "next/link";
-import { activeLot, lotActivities } from "@/lib/data";
-import { situation } from "@/lib/domain/schedule";
+import { lotActivities } from "@/lib/data";
+import { programMetrics } from "@/lib/domain/metrics";
+import { situation, windowDates } from "@/lib/domain/schedule";
+import { formatDate, situationLabels, situationTone } from "@/lib/presentation";
 
-const labels = {
-  programada: "Programada",
-  en_ventana: "En ventana",
-  atrasada: "Atrasada",
-  ejecutada: "Ejecutada",
-  parcial: "Parcial",
-  cancelada: "Cancelada",
-  no_requerida: "No requerida",
-};
-
-export const metadata = { title: "Plan vs. real" };
+export const metadata = { title: "Cronograma del lote" };
 
 export default async function ProgramPage({ params }: { params: Promise<{ id: string }> }) {
-  const route = await params;
-  const lot = await activeLot();
-  const activities = await lotActivities(route.id);
+  const { id } = await params;
+  const activities = await lotActivities(id);
+  const metrics = programMetrics(activities);
+
   return (
-    <div className="content">
-      <div className="page-head">
-        <div><span className="eyebrow">{lot.code} · programa vigente</span><h1>Plan vs. realidad</h1><p className="subtitle">El plan original permanece congelado. Toda reprogramación y desviación conserva motivo y autor.</p></div>
-        <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}><Link className="button secondary" href={`/api/export/plan?format=xlsx&lot=${route.id}`}>Exportar Excel</Link><Link className="button" href={`/lotes/${route.id}/ejecucion/rapido`}>＋ Registrar</Link></div>
+    <>
+      <div className="page-head compact-head">
+        <div>
+          <span className="eyebrow">Cronograma calculado desde D0</span>
+          <h2>Programa del lote</h2>
+          <p className="subtitle">Cada fecha se deriva de la siembra y del DDS de la actividad. Una reprogramación conserva la fecha original.</p>
+        </div>
+        <div className="page-actions">
+          <Link className="button secondary" href={`/api/export/plan?format=xlsx&lot=${id}`}>Exportar Excel</Link>
+          <Link className="button" href={`/lotes/${id}/ejecucion/rapido`}>+ Registrar</Link>
+        </div>
       </div>
-      <div className="table-wrap">
+
+      <div className="schedule-summary" aria-label="Resumen del cronograma">
+        <div><strong>{activities.length}</strong><span>actividades</span></div>
+        <div><strong>{metrics.executed}</strong><span>ejecutadas</span></div>
+        <div><strong>{metrics.overdue}</strong><span>vencidas</span></div>
+        <div><strong>{metrics.inWindow}</strong><span>en ventana</span></div>
+        <div><strong>{metrics.pendingDecision}</strong><span>por evaluar</span></div>
+      </div>
+
+      <div className="table-wrap schedule-table">
         <table>
-          <thead><tr><th>Código</th><th>Actividad</th><th>Plan original</th><th>Real</th><th>Estado</th><th>Acción</th></tr></thead>
+          <thead>
+            <tr><th>Orden</th><th>DDS</th><th>Actividad</th><th>Ventana</th><th>Fecha objetivo</th><th>Registro real</th><th>Estado</th><th></th></tr>
+          </thead>
           <tbody>
-            {activities.map((activity) => {
-              const state = situation(activity, new Date("2026-07-27T18:00:00Z"));
+            {activities.map((activity, index) => {
+              const state = situation(activity);
+              const window = windowDates(activity);
               return (
                 <tr key={activity.id}>
-                  <td><strong>{activity.code}</strong></td>
-                  <td>{activity.name}<br /><small className="muted">{activity.conditional ? "Condicional" : activity.mandatory ? "Obligatoria" : "Opcional"}</small></td>
-                  <td>{activity.originalDate}<br /><small className="muted">±{activity.windowMaxDays} días</small></td>
-                  <td>{activity.execution?.date ?? "—"}<br /><small className="muted">{activity.execution?.outcome ?? "Sin registro"}</small></td>
-                  <td><span className={`pill ${state === "atrasada" ? "red" : state === "parcial" ? "amber" : state === "ejecutada" || state === "no_requerida" ? "green" : "gray"}`}>{labels[state]}</span></td>
-                  <td><Link className="button ghost" href={`/lotes/${route.id}/ejecucion/rapido?actividad=${activity.id}`}>Abrir</Link></td>
+                  <td><span className="sequence-number">{index + 1}</span></td>
+                  <td><strong>{activity.dayOffset == null ? "—" : `DDS ${activity.dayOffset}`}</strong></td>
+                  <td>
+                    <strong>{activity.name}</strong><br />
+                    <small className="muted">{activity.code} · {activity.phase ?? activity.category ?? "Sin etapa"}</small>
+                  </td>
+                  <td>{formatDate(window.start)}<br /><small className="muted">a {formatDate(window.end)}</small></td>
+                  <td>{formatDate(activity.scheduledDate)}{activity.scheduledDate !== activity.originalDate ? <><br /><small className="muted">Original: {formatDate(activity.originalDate)}</small></> : null}</td>
+                  <td>{activity.execution ? <>{formatDate(activity.execution.date)}<br /><small className="muted">{activity.execution.outcome}</small></> : <span className="muted">Sin registro</span>}</td>
+                  <td><span className={`pill ${situationTone(state)}`}>{situationLabels[state]}</span></td>
+                  <td><Link className="button ghost" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}`}>Abrir</Link></td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-    </div>
+    </>
   );
 }

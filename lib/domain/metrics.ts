@@ -1,19 +1,43 @@
 import type { PlannedActivity } from "./types";
-import { situation } from "./schedule";
+import { agriculturalToday, situation } from "./schedule";
 
-export function pilotMetrics(activities: PlannedActivity[]) {
+export function programMetrics(activities: PlannedActivity[], today = agriculturalToday()) {
+  const withState = activities.map((activity) => ({
+    activity,
+    state: situation(activity, today),
+  }));
+  const dueMandatory = withState.filter(
+    ({ activity, state }) =>
+      activity.mandatory && ["ejecutada", "parcial", "atrasada"].includes(state),
+  );
+  const score = dueMandatory.reduce(
+    (total, { state }) => total + (state === "ejecutada" ? 1 : state === "parcial" ? 0.5 : 0),
+    0,
+  );
+  return {
+    total: activities.length,
+    dueMandatory: dueMandatory.length,
+    mandatoryCompliance: dueMandatory.length
+      ? Math.round((score / dueMandatory.length) * 100)
+      : 0,
+    executed: withState.filter(({ state }) => state === "ejecutada").length,
+    partial: withState.filter(({ state }) => state === "parcial").length,
+    overdue: withState.filter(({ state }) => state === "atrasada").length,
+    inWindow: withState.filter(({ state }) => state === "en_ventana").length,
+    upcoming: withState.filter(({ state }) => state === "programada").length,
+    pendingDecision: withState.filter(({ state }) => state === "pendiente_decision").length,
+    noRequired: withState.filter(({ state }) => state === "no_requerida").length,
+    cancelled: withState.filter(({ state }) => state === "cancelada").length,
+  };
+}
+
+export type ReturnTypeProgramMetrics = ReturnType<typeof programMetrics>;
+
+export function pilotMetrics(activities: PlannedActivity[], today = agriculturalToday()) {
   const executions = activities.flatMap((item) =>
     item.execution ? [item.execution] : [],
   );
-  const eligibleMandatory = activities.filter(
-    (item) =>
-      item.mandatory &&
-      !["cancelada", "no_requerida", "programada"].includes(situation(item)),
-  );
-  const mandatoryScore = eligibleMandatory.reduce((score, item) => {
-    const state = situation(item);
-    return score + (state === "ejecutada" ? 1 : state === "parcial" ? 0.5 : 0);
-  }, 0);
+  const program = programMetrics(activities, today);
 
   const direct = executions.filter((item) => item.direct).length;
   const timely = executions.filter(
@@ -34,9 +58,7 @@ export function pilotMetrics(activities: PlannedActivity[]) {
         : (durations[middle - 1] + durations[middle]) / 2;
 
   return {
-    mandatoryCompliance: eligibleMandatory.length
-      ? Math.round((mandatoryScore / eligibleMandatory.length) * 100)
-      : 0,
+    mandatoryCompliance: program.mandatoryCompliance,
     directRate: executions.length
       ? Math.round((direct / executions.length) * 100)
       : 0,

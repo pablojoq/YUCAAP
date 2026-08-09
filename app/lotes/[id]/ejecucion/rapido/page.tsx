@@ -14,7 +14,7 @@ export default async function QuickExecutionPage({
   const query = await searchParams;
   const activities = await lotActivities(route.id);
   const selected = activities.find((item) => item.id === query.actividad) ?? activities[0];
-  if (!selected) return <div className="content"><div className="notice">No hay actividades disponibles para registrar.</div></div>;
+  if (!selected) return <div className="notice">No hay actividades disponibles para registrar.</div>;
   const products = await plannedProducts(selected.id);
-  return <div className="content"><QuickExecutionForm activityId={selected.id} activityName={selected.name} initialProducts={products} /></div>;
+  return <QuickExecutionForm activityId={selected.id} activityName={selected.name} initialProducts={products} />;
 }

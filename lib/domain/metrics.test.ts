@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pilotMetrics } from "./metrics";
+import { pilotMetrics, programMetrics } from "./metrics";
 import type { PlannedActivity } from "./types";
 
 const base = {
@@ -17,12 +17,27 @@ describe("métricas del piloto", () => {
       { ...base, id: "2", code: "2", name: "Dos", execution: { date: "2026-01-01", outcome: "parcial", registeredAt: "2026-01-03T10:00:00Z", direct: false, durationSeconds: 120, complete: false } } as PlannedActivity,
       { ...base, id: "3", code: "3", name: "Tres", decision: "no_requerida" } as PlannedActivity,
     ];
-    expect(pilotMetrics(activities)).toMatchObject({
+    expect(pilotMetrics(activities, new Date("2026-02-01T12:00:00Z"))).toMatchObject({
       mandatoryCompliance: 75,
       directRate: 50,
       timelyRate: 50,
       medianSeconds: 90,
       incomplete: 1,
+    });
+  });
+
+  it("no penaliza actividades futuras ni condicionales pendientes de decisión", () => {
+    const activities: PlannedActivity[] = [
+      { ...base, id: "1", code: "1", name: "Vencida" } as PlannedActivity,
+      { ...base, id: "2", code: "2", name: "Futura", scheduledDate: "2026-03-01" } as PlannedActivity,
+      { ...base, id: "3", code: "3", name: "Condicional", conditional: true } as PlannedActivity,
+    ];
+    expect(programMetrics(activities, new Date("2026-02-01T12:00:00Z"))).toMatchObject({
+      dueMandatory: 1,
+      overdue: 1,
+      upcoming: 1,
+      pendingDecision: 1,
+      mandatoryCompliance: 0,
     });
   });
 });

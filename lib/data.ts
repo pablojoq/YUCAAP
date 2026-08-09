@@ -1,8 +1,22 @@
 import { demoActivities, demoLot, demoProducts } from "@/lib/demo-data";
 import type { PlannedActivity } from "@/lib/domain/types";
+import { daysBetween } from "@/lib/domain/schedule";
 import { serverSupabase } from "@/lib/supabase/server";
 
-export type LotSummary = typeof demoLot;
+export type LotSummary = {
+  id: string;
+  code: string;
+  name: string;
+  areaM2: number;
+  plantingDate: string;
+  plants: number;
+  theoreticalPlants: number;
+  realPlants: number | null;
+  dds: number;
+  crop: string;
+  variety: string | null;
+  status: "planificado" | "activo" | "finalizado";
+};
 export type QuickProduct = {
   plannedProductId: string;
   name: string;
@@ -17,23 +31,20 @@ export function hasSupabase() {
   );
 }
 
-export async function activeLot(): Promise<LotSummary> {
-  if (!hasSupabase()) return demoLot;
-  const supabase = await serverSupabase();
-  const { data } = await supabase
-    .from("lotes")
-    .select("id, codigo, nombre, area_m2, fecha_siembra, plantas_reales, plantas_teoricas")
-    .eq("estado", "activo")
-    .is("eliminado_en", null)
-    .order("fecha_siembra", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data) return demoLot;
-  const days =
-    Math.floor(
-      (Date.now() - new Date(`${data.fecha_siembra}T12:00:00Z`).getTime()) /
-        86_400_000,
-    ) || 0;
+type DatabaseLot = {
+  id: string;
+  codigo: string;
+  nombre: string;
+  area_m2: number | string;
+  fecha_siembra: string;
+  plantas_reales: number | null;
+  plantas_teoricas: number | null;
+  cultivo: string;
+  variedad: string | null;
+  estado: LotSummary["status"];
+};
+
+function mapLot(data: DatabaseLot): LotSummary {
   return {
     id: data.id,
     code: data.codigo,
@@ -41,14 +52,66 @@ export async function activeLot(): Promise<LotSummary> {
     areaM2: Number(data.area_m2),
     plantingDate: data.fecha_siembra,
     plants: data.plantas_reales ?? data.plantas_teoricas ?? 0,
-    dds: days,
+    theoreticalPlants: data.plantas_teoricas ?? 0,
+    realPlants: data.plantas_reales,
+    dds: daysBetween(data.fecha_siembra),
+    crop: data.cultivo,
+    variety: data.variedad,
+    status: data.estado,
   };
+}
+
+function demoLotSummary(): LotSummary {
+  return {
+    ...demoLot,
+    theoreticalPlants: demoLot.plants,
+    realPlants: null,
+    crop: "yuca",
+    variety: "Valencia",
+    status: "activo",
+  };
+}
+
+export async function lots(): Promise<LotSummary[]> {
+  if (!hasSupabase()) return [demoLotSummary()];
+  const supabase = await serverSupabase();
+  const { data, error } = await supabase
+    .from("lotes")
+    .select("id, codigo, nombre, area_m2, fecha_siembra, plantas_reales, plantas_teoricas, cultivo, variedad, estado")
+    .is("eliminado_en", null)
+    .order("fecha_siembra", { ascending: false });
+  if (error) throw new Error(`No se pudieron cargar los lotes: ${error.message}`);
+  return ((data ?? []) as DatabaseLot[]).map(mapLot);
+}
+
+export async function lotById(id: string): Promise<LotSummary | null> {
+  if (!hasSupabase()) return id === demoLot.id ? demoLotSummary() : null;
+  const supabase = await serverSupabase();
+  const { data, error } = await supabase
+    .from("lotes")
+    .select("id, codigo, nombre, area_m2, fecha_siembra, plantas_reales, plantas_teoricas, cultivo, variedad, estado")
+    .eq("id", id)
+    .is("eliminado_en", null)
+    .maybeSingle();
+  if (error) throw new Error(`No se pudo cargar el lote: ${error.message}`);
+  return data ? mapLot(data as DatabaseLot) : null;
+}
+
+export async function activeLot(): Promise<LotSummary> {
+  const available = await lots();
+  const selected = available.find((lot) => lot.status === "activo") ?? available[0];
+  if (!selected) throw new Error("No hay lotes disponibles en esta organización.");
+  return selected;
 }
 
 type DatabaseActivity = {
   id: string;
   codigo: string;
   nombre: string;
+  categoria: string;
+  etapa: string | null;
+  valor_momento: number | null;
+  condicion_texto: string | null;
   fecha_objetivo_original: string;
   fecha_programada: string;
   ventana_min_dias: number;
@@ -71,21 +134,29 @@ type DatabaseActivity = {
 export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
   if (!hasSupabase()) return demoActivities;
   const supabase = await serverSupabase();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("actividades_planificadas")
     .select(
-      "id, codigo, nombre, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, actividades_ejecutadas(fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo)",
+      "id, codigo, nombre, categoria, etapa, valor_momento, condicion_texto, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, actividades_ejecutadas(fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo)",
     )
     .eq("lote_id", lotId)
     .is("eliminado_en", null)
     .order("fecha_programada");
 
+  if (error) throw new Error(`No se pudo cargar el programa del lote: ${error.message}`);
+
   return ((data ?? []) as unknown as DatabaseActivity[]).map((item) => {
-    const execution = item.actividades_ejecutadas?.[0];
+    const execution = item.actividades_ejecutadas
+      ?.slice()
+      .sort((a, b) => b.fecha_ejecucion.localeCompare(a.fecha_ejecucion))[0];
     return {
       id: item.id,
       code: item.codigo,
       name: item.nombre,
+      category: item.categoria,
+      phase: item.etapa ?? undefined,
+      dayOffset: item.valor_momento ?? undefined,
+      detail: item.condicion_texto ?? undefined,
       originalDate: item.fecha_objetivo_original,
       scheduledDate: item.fecha_programada,
       windowMinDays: item.ventana_min_dias,
