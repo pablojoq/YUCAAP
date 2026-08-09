@@ -16,8 +16,9 @@ export function LotCard({ lot, metrics }: { lot: LotSummary; metrics: ReturnType
         <div><small>Área</small><strong>{lot.areaM2.toLocaleString("es-CR")} m²</strong></div>
       </div>
       <div className="lot-progress">
-        <div><span>Cumplimiento obligatorio</span><strong>{metrics.mandatoryCompliance}%</strong></div>
+        <div><span>Labores obligatorias que ya correspondían</span><strong>{metrics.dueCompleted} de {metrics.dueMandatory}</strong></div>
         <div className="progress"><span style={{ width: `${metrics.mandatoryCompliance}%` }} /></div>
+        <small className="muted">{metrics.mandatoryCompliance}% · {metrics.duePartial} parciales · las futuras no cuentan</small>
       </div>
       <footer>
         <span className={metrics.overdue ? "danger-text" : "muted"}>{metrics.overdue} vencidas</span>

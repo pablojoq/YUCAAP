@@ -17,7 +17,7 @@ export default async function LotOverview({ params }: { params: Promise<{ id: st
   return (
     <>
       <div className="grid metrics">
-        <article className="card metric good"><small>Cumplimiento obligatorio</small><div className="value">{metrics.mandatoryCompliance}%</div><small>{metrics.executed} ejecutadas · {metrics.partial} parciales</small></article>
+        <article className="card metric good"><small>Labores obligatorias atendidas</small><div className="value">{metrics.dueCompleted}/{metrics.dueMandatory}</div><span className="pill green">{metrics.mandatoryCompliance}% incluyendo parciales</span><small className="metric-help">Solo cuenta lo que ya debía hacerse; una parcial vale media labor.</small></article>
         <article className="card metric danger"><small>Vencidas</small><div className="value">{metrics.overdue}</div><small>Requieren registro o decisión</small></article>
         <article className="card metric warn"><small>Decisiones técnicas</small><div className="value">{metrics.pendingDecision}</div><small>Condicionales por evaluar</small></article>
         <article className="card metric"><small>Pendientes de datos</small><div className="value">{pending.length}</div><small>Calidad del registro</small></article>
@@ -29,7 +29,7 @@ export default async function LotOverview({ params }: { params: Promise<{ id: st
             {overdue.length ? overdue.map((activity) => {
               const state = situation(activity);
               const window = windowDates(activity);
-              return <article className="task" key={activity.id}><div className="date"><span>Hasta</span><strong>{new Date(`${window.end}T12:00:00Z`).getUTCDate()}</strong></div><div><h3>{activity.name}</h3><p>{activity.code} · ventana terminó {formatDate(window.end)}</p></div><Link className="button" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}`}>{situationLabels[state]}</Link></article>;
+              return <article className="task" key={activity.id}><div className="date"><span>Hasta</span><strong>{new Date(`${window.end}T12:00:00Z`).getUTCDate()}</strong></div><div><h3>{activity.name}</h3><p>{activity.code} · ventana terminó {formatDate(window.end)}</p></div><Link className="button" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}&returnTo=${encodeURIComponent(`/lotes/${id}`)}`}>{situationLabels[state]}</Link></article>;
             }) : <p className="muted">No hay actividades vencidas.</p>}
           </div>
         </section>

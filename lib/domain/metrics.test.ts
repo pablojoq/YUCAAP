@@ -24,6 +24,11 @@ describe("métricas del piloto", () => {
       medianSeconds: 90,
       incomplete: 1,
     });
+    expect(programMetrics(activities, new Date("2026-02-01T12:00:00Z"))).toMatchObject({
+      dueMandatory: 2,
+      dueCompleted: 1,
+      duePartial: 1,
+    });
   });
 
   it("no penaliza actividades futuras ni condicionales pendientes de decisión", () => {

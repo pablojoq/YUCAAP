@@ -20,6 +20,8 @@ export function programMetrics(activities: PlannedActivity[], today = agricultur
     mandatoryCompliance: dueMandatory.length
       ? Math.round((score / dueMandatory.length) * 100)
       : 0,
+    dueCompleted: dueMandatory.filter(({ state }) => state === "ejecutada").length,
+    duePartial: dueMandatory.filter(({ state }) => state === "parcial").length,
     executed: withState.filter(({ state }) => state === "ejecutada").length,
     partial: withState.filter(({ state }) => state === "parcial").length,
     overdue: withState.filter(({ state }) => state === "atrasada").length,

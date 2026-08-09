@@ -81,6 +81,15 @@ const visibleSeedLots = (lots ?? []).filter((lot) =>
 const { data: buckets, error: bucketError } =
   await supabase.storage.listBuckets();
 
+const { data: relationSample, error: relationError } = await supabase
+  .from("actividades_planificadas")
+  .select("id, planificada_productos(id, productos(nombre_comercial)), actividades_ejecutadas(id, ejecucion_productos(id, productos(nombre_comercial)))")
+  .limit(1);
+const { data: pendingSample, error: pendingRelationError } = await supabase
+  .from("pendientes")
+  .select("id, actividades_ejecutadas(planificada_id)")
+  .limit(1);
+
 console.log(
   JSON.stringify(
     {
@@ -95,6 +104,17 @@ console.log(
         ok: !bucketError,
         evidenceBucket:
           buckets?.some((bucket) => bucket.id === "evidencias") ?? false,
+      },
+      activityRelations: {
+        ok: !relationError,
+        message: relationError?.message ?? null,
+        plannedProductsInSample: relationSample?.[0]?.planificada_productos?.length ?? 0,
+        executionProductsInSample: relationSample?.[0]?.actividades_ejecutadas?.[0]?.ejecucion_productos?.length ?? 0,
+      },
+      pendingOriginRelation: {
+        ok: !pendingRelationError,
+        message: pendingRelationError?.message ?? null,
+        sampleFound: Boolean(pendingSample?.[0]),
       },
     },
     null,

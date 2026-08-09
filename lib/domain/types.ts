@@ -55,13 +55,27 @@ export type PlannedActivity = {
   mandatory: boolean;
   conditional?: boolean;
   decision?: "ninguna" | "cancelada" | "no_requerida";
+  products?: {
+    id: string;
+    name: string;
+    plannedAmount: number;
+    plannedUnit: string;
+  }[];
   execution?: {
+    id?: string;
     date: string;
     outcome: "completa" | "parcial" | "no_realizada";
     registeredAt: string;
     direct: boolean;
     durationSeconds: number;
     complete: boolean;
+    products?: {
+      name: string;
+      applied: boolean;
+      amount?: number;
+      unit?: string;
+      reason?: string;
+    }[];
   };
 };
 

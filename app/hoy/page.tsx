@@ -24,7 +24,7 @@ function TaskRow({ item, action = "Registrar" }: { item: AgendaItem; action?: st
       </div>
       <div className="task-actions">
         <span className={`pill ${situationTone(state)}`}>{situationLabels[state]}</span>
-        <Link className="button" href={`/lotes/${lot.id}/ejecucion/rapido?actividad=${activity.id}`}>{action}</Link>
+        <Link className="button" href={`/lotes/${lot.id}/ejecucion/rapido?actividad=${activity.id}&returnTo=${encodeURIComponent("/hoy")}`}>{action}</Link>
       </div>
     </article>
   );

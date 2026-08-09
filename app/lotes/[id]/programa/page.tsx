@@ -10,6 +10,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const activities = await lotActivities(id);
   const metrics = programMetrics(activities);
+  const plannedProductCount = activities.reduce((total, activity) => total + (activity.products?.length ?? 0), 0);
 
   return (
     <>
@@ -21,7 +22,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
         </div>
         <div className="page-actions">
           <Link className="button secondary" href={`/api/export/plan?format=xlsx&lot=${id}`}>Exportar Excel</Link>
-          <Link className="button" href={`/lotes/${id}/ejecucion/rapido`}>+ Registrar</Link>
+          <Link className="button" href={`/lotes/${id}/ejecucion/rapido?returnTo=${encodeURIComponent(`/lotes/${id}/programa`)}`}>+ Registrar</Link>
         </div>
       </div>
 
@@ -32,6 +33,8 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
         <div><strong>{metrics.inWindow}</strong><span>en ventana</span></div>
         <div><strong>{metrics.pendingDecision}</strong><span>por evaluar</span></div>
       </div>
+
+      {plannedProductCount === 0 ? <div className="notice product-warning"><strong>Productos aún no vinculados</strong><span>Las actividades y fechas ya están cargadas, pero las recetas del Excel todavía no se han migrado a Supabase. Por eso no aparecen productos en este cronograma ni en el registro.</span></div> : null}
 
       <div className="table-wrap schedule-table">
         <table>
@@ -49,12 +52,13 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
                   <td>
                     <strong>{activity.name}</strong><br />
                     <small className="muted">{activity.code} · {activity.phase ?? activity.category ?? "Sin etapa"}</small>
+                    {activity.products?.length ? <div className="activity-products">{activity.products.map((product) => <span key={product.id}>{product.name} · {product.plannedAmount} {product.plannedUnit}</span>)}</div> : null}
                   </td>
                   <td>{formatDate(window.start)}<br /><small className="muted">a {formatDate(window.end)}</small></td>
                   <td>{formatDate(activity.scheduledDate)}{activity.scheduledDate !== activity.originalDate ? <><br /><small className="muted">Original: {formatDate(activity.originalDate)}</small></> : null}</td>
-                  <td>{activity.execution ? <>{formatDate(activity.execution.date)}<br /><small className="muted">{activity.execution.outcome}</small></> : <span className="muted">Sin registro</span>}</td>
+                  <td>{activity.execution ? <>{formatDate(activity.execution.date)}<br /><small className="muted">{activity.execution.outcome}</small>{activity.execution.products?.length ? <div className="activity-products actual">{activity.execution.products.map((product, productIndex) => <span key={`${product.name}-${productIndex}`}>{product.applied ? "Aplicado" : "No aplicado"}: {product.name}{product.amount == null ? "" : ` · ${product.amount} ${product.unit ?? ""}`}</span>)}</div> : null}</> : <span className="muted">Sin registro</span>}</td>
                   <td><span className={`pill ${situationTone(state)}`}>{situationLabels[state]}</span></td>
-                  <td><Link className="button ghost" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}`}>Abrir</Link></td>
+                  <td><Link className="button ghost" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}&returnTo=${encodeURIComponent(`/lotes/${id}/programa`)}`}>Abrir</Link></td>
                 </tr>
               );
             })}

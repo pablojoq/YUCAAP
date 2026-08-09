@@ -119,14 +119,28 @@ type DatabaseActivity = {
   obligatoria: boolean;
   tipo_disparador: string;
   decision: "ninguna" | "cancelada" | "no_requerida";
+  planificada_productos: {
+    id: string;
+    cantidad_original: number | string;
+    unidad_original: string;
+    productos: { nombre_comercial: string } | null;
+  }[] | null;
   actividades_ejecutadas:
     | {
+        id: string;
         fecha_ejecucion: string;
         resultado: "completa" | "parcial" | "no_realizada";
         fecha_registro: string;
         registro_indirecto: boolean;
         duracion_registro_seg: number;
         registro_completo: boolean;
+        ejecucion_productos: {
+          aplicado: boolean;
+          cantidad: number | string | null;
+          unidad: string | null;
+          motivo_no_aplicado: string | null;
+          productos: { nombre_comercial: string } | null;
+        }[] | null;
       }[]
     | null;
 };
@@ -137,7 +151,7 @@ export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
   const { data, error } = await supabase
     .from("actividades_planificadas")
     .select(
-      "id, codigo, nombre, categoria, etapa, valor_momento, condicion_texto, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, actividades_ejecutadas(fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo)",
+      "id, codigo, nombre, categoria, etapa, valor_momento, condicion_texto, fecha_objetivo_original, fecha_programada, ventana_min_dias, ventana_max_dias, obligatoria, tipo_disparador, decision, planificada_productos(id, cantidad_original, unidad_original, productos(nombre_comercial)), actividades_ejecutadas(id, fecha_ejecucion, resultado, fecha_registro, registro_indirecto, duracion_registro_seg, registro_completo, ejecucion_productos(aplicado, cantidad, unidad, motivo_no_aplicado, productos(nombre_comercial)))",
     )
     .eq("lote_id", lotId)
     .is("eliminado_en", null)
@@ -164,18 +178,52 @@ export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
       mandatory: item.obligatoria,
       conditional: ["condicional", "monitoreo"].includes(item.tipo_disparador),
       decision: item.decision,
+      products: (item.planificada_productos ?? []).map((product) => ({
+        id: product.id,
+        name: product.productos?.nombre_comercial ?? "Producto sin nombre",
+        plannedAmount: Number(product.cantidad_original),
+        plannedUnit: product.unidad_original,
+      })),
       execution: execution
         ? {
+            id: execution.id,
             date: execution.fecha_ejecucion,
             outcome: execution.resultado,
             registeredAt: execution.fecha_registro,
             direct: !execution.registro_indirecto,
             durationSeconds: execution.duracion_registro_seg,
             complete: execution.registro_completo,
+            products: (execution.ejecucion_productos ?? []).map((product) => ({
+              name: product.productos?.nombre_comercial ?? "Producto sin nombre",
+              applied: product.aplicado,
+              amount: product.cantidad == null ? undefined : Number(product.cantidad),
+              unit: product.unidad ?? undefined,
+              reason: product.motivo_no_aplicado ?? undefined,
+            })),
           }
         : undefined,
     };
   });
+}
+
+export type LotProgramInfo = { id: string; name: string; version: number; activities: number };
+
+export async function lotProgramInfo(lotId: string): Promise<LotProgramInfo | null> {
+  if (!hasSupabase()) return { id: "demo-program", name: "Programa operativo de yuca", version: 1, activities: demoActivities.length };
+  const supabase = await serverSupabase();
+  const { data: planned, count } = await supabase
+    .from("actividades_planificadas")
+    .select("actividad_base_id", { count: "exact" })
+    .eq("lote_id", lotId)
+    .is("eliminado_en", null)
+    .not("actividad_base_id", "is", null)
+    .limit(1);
+  const baseId = planned?.[0]?.actividad_base_id;
+  if (!baseId) return null;
+  const { data: base } = await supabase.from("actividades_base").select("programa_id").eq("id", baseId).maybeSingle();
+  if (!base?.programa_id) return null;
+  const { data: program } = await supabase.from("programas_base").select("id, nombre, version").eq("id", base.programa_id).maybeSingle();
+  return program ? { id: program.id, name: program.nombre, version: program.version, activities: count ?? 0 } : null;
 }
 
 export async function plannedProducts(
@@ -281,10 +329,13 @@ export type PendingItem = {
   id: string;
   code: string;
   missing: string;
+  field?: string;
   type: string;
   responsible: string;
   ageDays: number;
   priority: "baja" | "media" | "alta";
+  recommendedAction?: string | null;
+  originActivityId?: string | null;
 };
 
 export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
@@ -299,18 +350,25 @@ export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("pendientes")
-    .select("id, codigo, dato_faltante, tipo, prioridad, creado_en, responsable_id")
+    .select("id, codigo, tema, dato_faltante, tipo, prioridad, creado_en, responsable_id, accion_recomendada, planificada_id, actividades_ejecutadas(planificada_id)")
     .eq("lote_id", lotId)
     .in("estado", ["pendiente", "por_confirmar"])
     .is("eliminado_en", null)
     .order("creado_en");
-  return (data ?? []).map((item) => ({
+  return ((data ?? []) as unknown as {
+    id: string; codigo: number; tema: string; dato_faltante: string; tipo: string; prioridad: PendingItem["priority"];
+    creado_en: string; responsable_id: string | null; accion_recomendada: string | null; planificada_id: string | null;
+    actividades_ejecutadas: { planificada_id: string | null } | null;
+  }[]).map((item) => ({
     id: item.id,
     code: `P-${String(item.codigo).padStart(3, "0")}`,
-    missing: item.dato_faltante,
+    missing: item.tema,
+    field: item.dato_faltante,
     type: item.tipo,
     responsible: item.responsable_id ? "Asignado" : "Sin asignar",
     ageDays: Math.max(0, Math.floor((Date.now() - new Date(item.creado_en).getTime()) / 86_400_000)),
     priority: item.prioridad as PendingItem["priority"],
+    recommendedAction: item.accion_recomendada,
+    originActivityId: item.planificada_id ?? item.actividades_ejecutadas?.planificada_id ?? null,
   }));
 }

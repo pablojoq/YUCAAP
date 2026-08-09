@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { quickExecutionSchema, type QuickExecutionInput } from "@/lib/domain/schemas";
+import { agriculturalToday } from "@/lib/domain/schedule";
 import { queueExecution } from "@/lib/offline-queue";
 import type { QuickProduct } from "@/lib/data";
 
@@ -12,15 +14,23 @@ export function QuickExecutionForm({
   activityId,
   activityName,
   initialProducts,
+  lotLabel,
+  returnTo,
+  lotId,
+  activityOptions,
 }: {
   activityId: string;
   activityName: string;
   initialProducts: QuickProduct[];
+  lotLabel: string;
+  returnTo: string;
+  lotId: string;
+  activityOptions: { id: string; code: string; name: string }[];
 }) {
   const router = useRouter();
   const startedAt = useMemo(() => Date.now(), []);
   const [outcome, setOutcome] = useState<Outcome>("completa");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(agriculturalToday().toISOString().slice(0, 10));
   const [estimated, setEstimated] = useState(false);
   const [note, setNote] = useState("");
   const [products, setProducts] = useState(initialProducts);
@@ -60,7 +70,7 @@ export function QuickExecutionForm({
       });
       if (!response.ok) throw new Error("server");
       setMessage("Registro guardado. Los detalles pendientes quedaron visibles.");
-      setTimeout(() => router.push("/hoy"), 900);
+      setTimeout(() => router.push(returnTo), 900);
     } catch {
       await queueExecution(parsed.data);
       setMessage("Sin conexión: el registro quedó seguro y pendiente de enviar.");
@@ -71,9 +81,16 @@ export function QuickExecutionForm({
 
   return (
     <div className="card quick-card">
+      <Link className="back-link" href={returnTo}>← Regresar sin guardar</Link>
       <span className="eyebrow">Registro rápido · nivel 1</span>
       <h2 style={{ marginTop: ".35rem" }}>{activityName}</h2>
-      <p className="muted">YUCA L-01 · registra lo esencial ahora; completa costos y detalles después.</p>
+      <p className="muted">{lotLabel} · registra lo esencial ahora; completa costos y detalles después.</p>
+
+      <label style={{ marginTop: "1.2rem" }}>Actividad del lote
+        <select value={activityId} onChange={(event) => router.push(`/lotes/${lotId}/ejecucion/rapido?actividad=${event.target.value}&returnTo=${encodeURIComponent(returnTo)}`)}>
+          {activityOptions.map((activity) => <option value={activity.id} key={activity.id}>{activity.code} · {activity.name}</option>)}
+        </select>
+      </label>
 
       <h3 style={{ marginTop: "1.4rem" }}>¿Qué pasó?</h3>
       <div className="outcomes">
@@ -98,6 +115,7 @@ export function QuickExecutionForm({
 
       <h3 style={{ marginTop: "1.4rem" }}>Productos precargados</h3>
       <div className="task-list">
+        {!products.length ? <div className="empty-state">Esta actividad todavía no tiene productos planificados vinculados.</div> : null}
         {products.map((product, index) => (
           <label className="product-check" key={product.plannedProductId}>
             <input
@@ -121,6 +139,7 @@ export function QuickExecutionForm({
       {message && <div className="toast" role="status" style={{ marginTop: "1rem" }}>{message}</div>}
       <div className="save-bar">
         <button type="button" onClick={submit} disabled={saving}>{saving ? "Guardando…" : "Guardar ahora"}</button>
+        <Link className="button ghost" href={returnTo}>Cancelar y regresar</Link>
         <small className="muted">La duración se mide automáticamente para la meta de ≤90 segundos.</small>
       </div>
     </div>
