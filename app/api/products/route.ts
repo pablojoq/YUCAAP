@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { productCatalogMutationSchema } from "@/lib/domain/schemas";
 import { adminSupabase } from "@/lib/supabase/admin";
 import { serverSupabase } from "@/lib/supabase/server";
@@ -61,4 +62,44 @@ export async function PATCH(request: Request) {
   }).eq("id", product.id);
   if (error) return NextResponse.json({ error: error.code === "23505" ? "Ya existe un producto con ese nombre." : error.message }, { status: 409 });
   return NextResponse.json({ updated: true });
+}
+
+export async function DELETE(request: Request) {
+  const productId = z.string().uuid().safeParse(new URL(request.url).searchParams.get("id"));
+  if (!productId.success) return NextResponse.json({ error: "Producto inválido." }, { status: 400 });
+  const context = await ownerContext();
+  if (context.error) return context.error;
+  const admin = adminSupabase();
+  const { data: product } = await admin.from("productos").select("id, nombre_comercial")
+    .eq("id", productId.data).eq("organizacion_id", context.organizationId).is("eliminado_en", null).maybeSingle();
+  if (!product) return NextResponse.json({ error: "El producto ya no está disponible." }, { status: 404 });
+
+  const { count: recipeCount, error: recipeError } = await admin.from("actividad_base_productos")
+    .select("id", { count: "exact", head: true })
+    .eq("organizacion_id", context.organizationId).eq("producto_id", product.id).is("eliminado_en", null);
+  if (recipeError) return NextResponse.json({ error: recipeError.message }, { status: 409 });
+  if ((recipeCount ?? 0) > 0) {
+    return NextResponse.json({
+      error: "Este producto forma parte del programa base. Sustituye primero sus recetas o márcalo como descontinuado.",
+    }, { status: 409 });
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await admin.from("productos").update({
+    estado: "descontinuado",
+    eliminado_en: now,
+    actualizado_en: now,
+  }).eq("id", product.id).eq("organizacion_id", context.organizationId);
+  if (error) return NextResponse.json({ error: error.message }, { status: 409 });
+
+  await admin.from("pendientes").update({
+    estado: "no_aplica",
+    valor_resolucion: `Producto retirado del catálogo: ${product.nombre_comercial}`,
+    resuelto_por: context.userId,
+    resuelto_en: now,
+    actualizado_en: now,
+  }).eq("organizacion_id", context.organizationId).eq("producto_id", product.id)
+    .in("estado", ["pendiente", "por_confirmar"]).is("eliminado_en", null);
+
+  return NextResponse.json({ archived: true });
 }

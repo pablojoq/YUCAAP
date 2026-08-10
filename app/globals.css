@@ -154,6 +154,8 @@ tr:last-child td { border-bottom: 0; }
 .new-product-fields { display: grid; gap: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .product-editor { margin-bottom: 1rem; }
 .product-editor .notice { margin-top: 1rem; }
+.table-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.danger-action { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--line)); }
 .save-bar { display: grid; gap: .55rem; margin-top: 1.25rem; }
 .save-bar button { min-height: 54px; font-size: 1rem; }
 .notice { padding: .8rem 1rem; border-radius: 11px; background: #fff4d9; color: #654b1e; font-size: .86rem; }

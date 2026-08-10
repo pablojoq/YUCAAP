@@ -32,7 +32,27 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
       setSaving(false);
       return;
     }
-    setForm(null); setSaving(false); router.refresh();
+    setForm(null); setSaving(false); setMessage("Producto guardado correctamente."); router.refresh();
+  }
+
+  async function archive(product: CatalogProduct) {
+    if (!window.confirm(`¿Retirar ${product.name} del catálogo? Ya no podrá escogerse en registros nuevos, pero su historial se conservará.`)) return;
+    setSaving(true); setMessage("");
+    try {
+      const response = await fetch(`/api/products?id=${encodeURIComponent(product.id)}`, { method: "DELETE" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMessage(result.error ?? "No se pudo retirar el producto.");
+        return;
+      }
+      if (form?.id === product.id) setForm(null);
+      setMessage(`${product.name} fue retirado del catálogo. Su historial permanece disponible.`);
+      router.refresh();
+    } catch {
+      setMessage("No se pudo retirar el producto. Revisa la conexión e inténtalo de nuevo.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return <>
@@ -40,6 +60,8 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
       <div><span className="eyebrow">Catálogo agronómico</span><h1>Productos y recetas</h1><p className="subtitle">La dosis se define por actividad. Los precios permanecen separados y por confirmar.</p></div>
       <button type="button" onClick={() => { setForm({ ...emptyForm }); setMessage(""); }}>+ Nuevo producto</button>
     </div>
+
+    {message ? <div className="notice" role="status">{message}</div> : null}
 
     {form ? <section className="card product-editor">
       <div className="section-title"><div><span className="eyebrow">{form.id ? "Editar catálogo" : "Alta de catálogo"}</span><h2>{form.id ? form.name : "Nuevo producto"}</h2></div><button className="button ghost" type="button" onClick={() => setForm(null)}>Cerrar</button></div>
@@ -51,7 +73,6 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
         <label>Unidad usual<select value={form.applicationUnit} onChange={(event) => setForm({ ...form, applicationUnit: event.target.value as FormState["applicationUnit"] })}><option>g</option><option>kg</option><option>ml</option><option>cc</option><option>L</option></select></label>
         <label>Estado<select value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value as FormState["state"] })}><option value="activo">Activo</option><option value="descontinuado">Descontinuado</option></select></label>
       </div>
-      {message ? <div className="notice error-notice">{message}</div> : null}
       <div className="form-actions"><button className="button ghost" type="button" onClick={() => setForm(null)}>Cancelar</button><button type="button" disabled={saving} onClick={save}>{saving ? "Guardando…" : "Guardar producto"}</button></div>
     </section> : null}
 
@@ -63,9 +84,9 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
         <td>{product.dose}<br /><small className="muted">{product.recipeCount ? "Calculada para cada lote" : "Sin receta base"}</small></td>
         <td>{product.price}<br /><small className="muted">Sin precio confirmado</small></td>
         <td><span className={`pill ${product.state === "Activo" ? "green" : "gray"}`}>{product.state}</span></td>
-        <td><button className="button ghost compact-button" type="button" onClick={() => edit(product)}>Editar</button></td>
+        <td><div className="table-actions"><button className="button ghost compact-button" type="button" disabled={saving} onClick={() => edit(product)}>Editar</button><button className="button ghost compact-button danger-action" type="button" disabled={saving} onClick={() => archive(product)}>Retirar</button></div></td>
       </tr>)}</tbody>
     </table></div>
-    <div className="notice section">Modificar el catálogo no cambia los registros históricos. Las dosis del programa se administran por actividad.</div>
+    <div className="notice section">Retirar un producto lo oculta de nuevas selecciones sin borrar su historial. Las dosis del programa se administran por actividad.</div>
   </>;
 }
