@@ -103,8 +103,8 @@ export function QuickExecutionForm({
       const response = await fetch("/api/executions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(parsed.data) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "No se pudo guardar el registro.");
-      setMessage("Registro guardado. Los productos reales quedaron vinculados.");
-      setTimeout(() => router.push(returnTo), 900);
+      setMessage("Primer paso guardado. Ahora completa cobertura, mezcla y trabajo.");
+      setTimeout(() => router.push(`/lotes/${lotId}/ejecuciones/${result.id}?returnTo=${encodeURIComponent(returnTo)}`), 500);
     } catch (error) {
       if (!navigator.onLine || (error instanceof Error && error.message === "offline")) {
         await queueExecution(parsed.data);

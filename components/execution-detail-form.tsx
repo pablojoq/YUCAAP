@@ -9,11 +9,10 @@ import type { ExecutionDetail } from "@/lib/domain/types";
 
 const units = ["g", "kg", "ml", "cc", "L", "unidad"];
 
-export function ExecutionDetailForm({ detail, lotAreaM2, lotPlants, canSeeFinancials }: {
-  detail: ExecutionDetail; lotAreaM2: number; lotPlants: number; canSeeFinancials: boolean;
+export function ExecutionDetailForm({ detail, lotAreaM2, lotPlants, canSeeFinancials, returnTo }: {
+  detail: ExecutionDetail; lotAreaM2: number; lotPlants: number; canSeeFinancials: boolean; returnTo: string;
 }) {
   const router = useRouter();
-  const returnTo = `/lotes/${detail.lotId}/programa`;
   const initiallyWholeLot = detail.areaM2 === lotAreaM2 || (detail.areaM2 == null && detail.outcome === "completa");
   const initiallyAllPlants = detail.plantsTreated === lotPlants || (detail.plantsTreated == null && detail.outcome === "completa");
   const [form, setForm] = useState({

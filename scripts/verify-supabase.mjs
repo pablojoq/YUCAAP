@@ -100,6 +100,18 @@ const { error: derivedCostError } = await supabase
   .from("costos")
   .select("id, cantidad, unidad, costo_unitario, personas, origen, producto_id, ejecucion_producto_id")
   .limit(1);
+const { data: latestCosts, error: latestCostsError } = await supabase
+  .from("costos")
+  .select("categoria, estado, origen, cantidad, unidad, costo_unitario, producto_id, ejecucion_producto_id")
+  .is("eliminado_en", null)
+  .order("creado_en", { ascending: false })
+  .limit(5);
+const { data: latestExecutions, error: latestExecutionsError } = await supabase
+  .from("actividades_ejecutadas")
+  .select("resultado, fecha_ejecucion, registro_completo, area_m2, numero_tanques, capacidad_tanque_l, trabajo_unidad, actividades_planificadas(codigo), lotes(codigo)")
+  .is("eliminado_en", null)
+  .order("creado_en", { ascending: false })
+  .limit(5);
 
 console.log(
   JSON.stringify(
@@ -148,6 +160,28 @@ console.log(
         ok: !fieldCaptureError && !derivedCostError,
         executionFields: fieldCaptureError?.message ?? "ok",
         costFields: derivedCostError?.message ?? "ok",
+      },
+      latestFieldFlow: {
+        ok: !latestCostsError && !latestExecutionsError,
+        costs: (latestCosts ?? []).map((cost) => ({
+          category: cost.categoria,
+          state: cost.estado,
+          origin: cost.origen,
+          quantity: cost.cantidad,
+          unit: cost.unidad,
+          hasUnitPrice: cost.costo_unitario != null,
+          linkedProduct: Boolean(cost.producto_id && cost.ejecucion_producto_id),
+        })),
+        executions: (latestExecutions ?? []).map((execution) => ({
+          lot: execution.lotes?.codigo ?? null,
+          activity: execution.actividades_planificadas?.codigo ?? null,
+          result: execution.resultado,
+          date: execution.fecha_ejecucion,
+          complete: execution.registro_completo,
+          hasArea: execution.area_m2 != null,
+          hasMix: execution.numero_tanques != null && execution.capacidad_tanque_l != null,
+          workMode: execution.trabajo_unidad,
+        })),
       },
     },
     null,
