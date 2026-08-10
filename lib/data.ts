@@ -42,7 +42,7 @@ export type QuickProductOption = { id: string; name: string; category: string; d
 export type CatalogProduct = {
   id: string; name: string; category: string; ingredient: string | null; formulation: string | null;
   applicationUnit: "g" | "ml"; dose: string; recipeCount: number; price: string; state: "Activo" | "Descontinuado";
-  purchaseQuantity?: number; purchaseUnit?: "g" | "kg" | "ml" | "cc" | "L"; purchasePrice?: number;
+  purchaseQuantity?: number; purchaseUnit?: "g" | "kg" | "ml" | "cc" | "L" | "unidad"; purchasePrice?: number;
 };
 
 export function hasSupabase() {
@@ -379,7 +379,7 @@ export async function productsForOrganization(): Promise<CatalogProduct[]> {
   return ((data ?? []) as unknown as {
     id: string; nombre_comercial: string; categoria: string; ingrediente_activo: string | null; formulacion: string | null; dimension: "masa" | "volumen"; unidad_base: "g" | "ml"; dosis_recomendada_max: number | null; dosis_unidad: string | null;
     precio_referencia: number | null; estado: string; actividad_base_productos: { dosis: number | string; dosis_unidad: string }[] | null;
-    precios_producto: { cantidad: number | string; unidad: "g" | "kg" | "ml" | "cc" | "L"; precio_total: number | string; fecha: string; creado_en: string }[] | null;
+    precios_producto: { cantidad: number | string; unidad: "g" | "kg" | "ml" | "cc" | "L" | "unidad"; precio_total: number | string; fecha: string; creado_en: string }[] | null;
   }[]).map((item) => {
     const latestPrice = [...(item.precios_producto ?? [])]
       .sort((left, right) => `${right.fecha}-${right.creado_en}`.localeCompare(`${left.fecha}-${left.creado_en}`))[0];

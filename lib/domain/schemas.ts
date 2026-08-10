@@ -12,7 +12,7 @@ export const productCatalogMutationSchema = productDraftSchema.extend({
   id: z.string().uuid().optional(),
   state: z.enum(["activo", "descontinuado"]).default("activo"),
   purchaseQuantity: z.number().positive().max(1_000_000).optional(),
-  purchaseUnit: z.enum(["g", "kg", "ml", "cc", "L"]).optional(),
+  purchaseUnit: z.enum(["g", "kg", "ml", "cc", "L", "unidad"]).optional(),
   purchasePrice: z.number().int().nonnegative().max(1_000_000_000).optional(),
 }).superRefine((product, context) => {
   const priceFields = [product.purchaseQuantity, product.purchaseUnit, product.purchasePrice];

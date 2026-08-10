@@ -7,7 +7,7 @@ import type { CatalogProduct } from "@/lib/data";
 type FormState = {
   id?: string; name: string; category: string; ingredient: string; formulation: string;
   applicationUnit: "g" | "kg" | "ml" | "cc" | "L"; state: "activo" | "descontinuado";
-  purchaseQuantity: string; purchaseUnit: "g" | "kg" | "ml" | "cc" | "L"; purchasePrice: string;
+  purchaseQuantity: string; purchaseUnit: "g" | "kg" | "ml" | "cc" | "L" | "unidad"; purchasePrice: string;
 };
 
 const emptyForm: FormState = {
@@ -96,7 +96,7 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
         <div><strong>Último precio pagado</strong><p className="muted">Opcional. Se guarda en el historial y la app lo aplica a las cantidades realmente utilizadas.</p></div>
         <div className="form-grid compact-fields">
           <label>Presentación comprada<input type="number" min="0.001" step="0.001" value={form.purchaseQuantity} onChange={(event) => setForm({ ...form, purchaseQuantity: event.target.value })} placeholder="Ej. 1" /></label>
-          <label>Unidad<select value={form.purchaseUnit} onChange={(event) => setForm({ ...form, purchaseUnit: event.target.value as FormState["purchaseUnit"] })}><option>g</option><option>kg</option><option>ml</option><option>cc</option><option>L</option></select></label>
+          <label>Unidad<select value={form.purchaseUnit} onChange={(event) => setForm({ ...form, purchaseUnit: event.target.value as FormState["purchaseUnit"] })}><option>g</option><option>kg</option><option>ml</option><option>cc</option><option>L</option><option>unidad</option></select></label>
           <label>Precio total (₡)<input type="number" min="0" step="1" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} placeholder="Ej. 18500" /></label>
         </div>
       </div>

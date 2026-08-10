@@ -86,6 +86,9 @@ describe("precio sencillo de catálogo", () => {
     expect(productCatalogMutationSchema.safeParse({
       ...product, purchaseQuantity: 50, purchaseUnit: "kg", purchasePrice: 32000,
     }).success).toBe(true);
+    expect(productCatalogMutationSchema.safeParse({
+      ...product, purchaseQuantity: 1000, purchaseUnit: "unidad", purchasePrice: 25000,
+    }).success).toBe(true);
   });
 
   it("rechaza un precio sin presentación", () => {
