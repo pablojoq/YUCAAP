@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quickExecutionSchema } from "./schemas";
+import { executionDetailsSchema, quickExecutionSchema } from "./schemas";
 
 const base = {
   clientId: "7dfe6b1c-cc03-4a1b-8687-cb07a38d6f56",
@@ -22,5 +22,26 @@ describe("contrato de productos en ejecución", () => {
 
   it("rechaza una línea sin referencia de producto", () => {
     expect(quickExecutionSchema.safeParse({ ...base, products: [{ applied: true }] }).success).toBe(false);
+  });
+});
+
+describe("detalle de una ejecución existente", () => {
+  it("acepta campos de nivel 2 y productos confirmados", () => {
+    const result = executionDetailsSchema.safeParse({
+      outcome: "completa", executionDate: "2026-08-10", estimatedDate: false,
+      responsibleName: "Andrey", areaM2: 2400, hour: "07:30", method: "Aplicación manual",
+      equipment: "Bomba de espalda", weather: "Nublado", products: [{
+        id: "72f808a8-c81f-47d8-abfc-520255a32969", applied: true, amount: 12, unit: "kg",
+      }],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("exige motivo cuando un producto no fue aplicado", () => {
+    const result = executionDetailsSchema.safeParse({
+      outcome: "parcial", executionDate: "2026-08-10", estimatedDate: false,
+      products: [{ id: "72f808a8-c81f-47d8-abfc-520255a32969", applied: false }],
+    });
+    expect(result.success).toBe(false);
   });
 });

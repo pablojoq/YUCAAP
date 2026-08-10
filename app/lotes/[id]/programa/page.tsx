@@ -60,7 +60,10 @@ export default async function ProgramPage({ params }: { params: Promise<{ id: st
                   <td>{formatDate(activity.scheduledDate)}{activity.scheduledDate !== activity.originalDate ? <><br /><small className="muted">Original: {formatDate(activity.originalDate)}</small></> : null}</td>
                   <td>{activity.execution ? <>{formatDate(activity.execution.date)}<br /><small className="muted">{activity.execution.outcome}</small>{activity.execution.products?.length ? <div className="activity-products actual">{activity.execution.products.map((product, productIndex) => <span key={`${product.name}-${productIndex}`}>{product.applied ? "Aplicado" : "No aplicado"}: {product.name}{product.amount == null ? "" : ` · ${product.amount} ${product.unit ?? ""}`}</span>)}</div> : null}</> : <span className="muted">Sin registro</span>}</td>
                   <td><span className={`pill ${situationTone(state)}`}>{situationLabels[state]}</span></td>
-                  <td><Link className="button ghost" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}&returnTo=${encodeURIComponent(`/lotes/${id}/programa`)}`}>Abrir</Link></td>
+                  <td>{activity.execution?.id
+                    ? <Link className="button ghost" href={`/lotes/${id}/ejecuciones/${activity.execution.id}`}>{activity.execution.complete ? "Ver detalle" : "Completar"}</Link>
+                    : <Link className="button ghost" href={`/lotes/${id}/ejecucion/rapido?actividad=${activity.id}&returnTo=${encodeURIComponent(`/lotes/${id}/programa`)}`}>Registrar</Link>}
+                  </td>
                 </tr>
               );
             })}

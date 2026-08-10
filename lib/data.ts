@@ -1,6 +1,6 @@
 import { demoActivities, demoLot, demoProducts } from "@/lib/demo-data";
-import type { PlannedActivity } from "@/lib/domain/types";
-import { daysBetween } from "@/lib/domain/schedule";
+import type { ExecutionDetail, PlannedActivity } from "@/lib/domain/types";
+import { agriculturalToday, daysBetween } from "@/lib/domain/schedule";
 import { serverSupabase } from "@/lib/supabase/server";
 
 export type LotSummary = {
@@ -227,6 +227,46 @@ export async function lotActivities(lotId: string): Promise<PlannedActivity[]> {
   });
 }
 
+export async function executionDetail(executionId: string, lotId: string): Promise<ExecutionDetail | null> {
+  if (!hasSupabase()) {
+    const activity = demoActivities[0];
+    return {
+      id: executionId, lotId, activity: { id: activity.id, code: activity.code, name: activity.name },
+      outcome: "completa", executionDate: activity.execution?.date ?? agriculturalToday().toISOString().slice(0, 10), estimatedDate: false,
+      areaM2: demoLot.areaM2, complete: false, products: [],
+    };
+  }
+  const supabase = await serverSupabase();
+  const { data, error } = await supabase.from("actividades_ejecutadas").select(
+    "id, lote_id, resultado, fecha_ejecucion, fecha_estimada, reportado_por, area_m2, hora, volumen_solucion_l, metodo, equipo, clima, motivo_desviacion, notas, registro_completo, actividades_planificadas(id, codigo, nombre), ejecucion_productos(id, aplicado, cantidad, unidad, motivo_no_aplicado, motivo_sustitucion, productos(nombre_comercial))",
+  ).eq("id", executionId).eq("lote_id", lotId).is("eliminado_en", null).maybeSingle();
+  if (error) throw new Error(`No se pudo cargar el registro: ${error.message}`);
+  if (!data) return null;
+  const row = data as unknown as {
+    id: string; lote_id: string; resultado: ExecutionDetail["outcome"]; fecha_ejecucion: string; fecha_estimada: boolean;
+    reportado_por: string | null; area_m2: number | string | null; hora: string | null; volumen_solucion_l: number | string | null;
+    metodo: string | null; equipo: string | null; clima: string | null; motivo_desviacion: string | null; notas: string | null;
+    registro_completo: boolean; actividades_planificadas: { id: string; codigo: string; nombre: string } | null;
+    ejecucion_productos: { id: string; aplicado: boolean; cantidad: number | string | null; unidad: string | null;
+      motivo_no_aplicado: string | null; motivo_sustitucion: string | null; productos: { nombre_comercial: string } | null }[] | null;
+  };
+  if (!row.actividades_planificadas) return null;
+  return {
+    id: row.id, lotId: row.lote_id,
+    activity: { id: row.actividades_planificadas.id, code: row.actividades_planificadas.codigo, name: row.actividades_planificadas.nombre },
+    outcome: row.resultado, executionDate: row.fecha_ejecucion, estimatedDate: row.fecha_estimada,
+    responsibleName: row.reportado_por ?? undefined, areaM2: row.area_m2 == null ? undefined : Number(row.area_m2),
+    hour: row.hora?.slice(0, 5), solutionVolumeL: row.volumen_solucion_l == null ? undefined : Number(row.volumen_solucion_l),
+    method: row.metodo ?? undefined, equipment: row.equipo ?? undefined, weather: row.clima ?? undefined,
+    deviationReason: row.motivo_desviacion ?? undefined, note: row.notas ?? undefined, complete: row.registro_completo,
+    products: (row.ejecucion_productos ?? []).map((product) => ({
+      id: product.id, name: product.productos?.nombre_comercial ?? "Producto sin nombre", applied: product.aplicado,
+      amount: product.cantidad == null ? undefined : Number(product.cantidad), unit: product.unidad ?? undefined,
+      reason: product.motivo_no_aplicado ?? undefined, substitutionReason: product.motivo_sustitucion ?? undefined,
+    })),
+  };
+}
+
 export type LotProgramInfo = { id: string; name: string; version: number; activities: number };
 
 export async function lotProgramInfo(lotId: string): Promise<LotProgramInfo | null> {
@@ -398,6 +438,7 @@ export type PendingItem = {
   priority: "baja" | "media" | "alta";
   recommendedAction?: string | null;
   originActivityId?: string | null;
+  executionId?: string | null;
 };
 
 export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
@@ -412,14 +453,14 @@ export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("pendientes")
-    .select("id, codigo, tema, dato_faltante, tipo, prioridad, creado_en, responsable_id, accion_recomendada, planificada_id, actividades_ejecutadas(planificada_id)")
+    .select("id, codigo, tema, dato_faltante, tipo, prioridad, creado_en, responsable_id, accion_recomendada, planificada_id, ejecucion_id, actividades_ejecutadas(planificada_id)")
     .eq("lote_id", lotId)
     .in("estado", ["pendiente", "por_confirmar"])
     .is("eliminado_en", null)
     .order("creado_en");
   return ((data ?? []) as unknown as {
     id: string; codigo: number; tema: string; dato_faltante: string; tipo: string; prioridad: PendingItem["priority"];
-    creado_en: string; responsable_id: string | null; accion_recomendada: string | null; planificada_id: string | null;
+    creado_en: string; responsable_id: string | null; accion_recomendada: string | null; planificada_id: string | null; ejecucion_id: string | null;
     actividades_ejecutadas: { planificada_id: string | null } | null;
   }[]).map((item) => ({
     id: item.id,
@@ -432,5 +473,6 @@ export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
     priority: item.prioridad as PendingItem["priority"],
     recommendedAction: item.accion_recomendada,
     originActivityId: item.planificada_id ?? item.actividades_ejecutadas?.planificada_id ?? null,
+    executionId: item.ejecucion_id,
   }));
 }

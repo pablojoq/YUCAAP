@@ -94,3 +94,31 @@ export type CostAllocation = {
   executionId: string;
   amount: number;
 };
+
+export type ExecutionDetail = {
+  id: string;
+  lotId: string;
+  activity: { id: string; code: string; name: string };
+  outcome: "completa" | "parcial" | "no_realizada";
+  executionDate: string;
+  estimatedDate: boolean;
+  responsibleName?: string;
+  areaM2?: number;
+  hour?: string;
+  solutionVolumeL?: number;
+  method?: string;
+  equipment?: string;
+  weather?: string;
+  deviationReason?: string;
+  note?: string;
+  complete: boolean;
+  products: {
+    id: string;
+    name: string;
+    applied: boolean;
+    amount?: number;
+    unit?: string;
+    reason?: string;
+    substitutionReason?: string;
+  }[];
+};

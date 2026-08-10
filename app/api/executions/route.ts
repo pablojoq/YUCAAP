@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!auth.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
 
   const { data: planned, error: plannedError } = await supabase.from("actividades_planificadas")
-    .select("id, organizacion_id, lote_id").eq("id", parsed.data.plannedActivityId).is("eliminado_en", null).single();
+    .select("id, organizacion_id, lote_id, nombre").eq("id", parsed.data.plannedActivityId).is("eliminado_en", null).single();
   if (plannedError || !planned) return NextResponse.json({ error: "Actividad no disponible." }, { status: 404 });
 
   const { data: membership } = await supabase.from("miembros_organizacion").select("id")
@@ -108,6 +108,12 @@ export async function POST(request: Request) {
   if (parsed.data.estimatedDate) pendingRows.push({
     organizacion_id: planned.organizacion_id, lote_id: planned.lote_id, tema: "Confirmar fecha de ejecución", tipo: "operativo",
     dato_faltante: "fecha_ejecucion", prioridad: "media", ejecucion_id: execution.id, responsable_id: auth.user.id,
+    estado: "pendiente", generado_automaticamente: true,
+  });
+  pendingRows.push({
+    organizacion_id: planned.organizacion_id, lote_id: planned.lote_id, tema: `Completar detalle de ${planned.nombre}`, tipo: "operativo",
+    dato_faltante: "detalle_ejecucion", prioridad: "media", ejecucion_id: execution.id, responsable_id: auth.user.id,
+    accion_recomendada: "Confirmar área trabajada, método y cantidades reales desde el registro de origen.",
     estado: "pendiente", generado_automaticamente: true,
   });
   for (const product of resolved) {
