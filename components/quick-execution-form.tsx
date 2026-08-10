@@ -121,7 +121,7 @@ export function QuickExecutionForm({
     <Link className="back-link" href={returnTo}>← Regresar sin guardar</Link>
     <span className="eyebrow">Registro rápido · nivel 1</span>
     <h2 style={{ marginTop: ".35rem" }}>{activityName}</h2>
-    <p className="muted">{lotLabel} · confirma lo previsto y registra cualquier cambio ocurrido en campo.</p>
+    <p className="muted">{lotLabel} · la recomendación sirve como referencia; escribe la cantidad que realmente se utilizó.</p>
 
     <label style={{ marginTop: "1.2rem" }}>Actividad del lote
       <select value={activityId} onChange={(event) => router.push(`/lotes/${lotId}/ejecucion/rapido?actividad=${event.target.value}&returnTo=${encodeURIComponent(returnTo)}`)}>
@@ -148,7 +148,7 @@ export function QuickExecutionForm({
           {!product.plannedProductId ? <button type="button" className="button ghost compact-button" onClick={() => setProducts((current) => current.filter((item) => item.key !== product.key))}>Quitar</button> : null}
         </div>
         {product.applied ? <div className="form-grid compact-fields">
-          <label>Cantidad real<input type="number" min="0" step="0.001" value={product.actualAmount ?? ""} placeholder="Puede completarse después" onChange={(event) => updateProduct(product.key, { actualAmount: event.target.value === "" ? undefined : Number(event.target.value) })} /></label>
+          <label>Cantidad realmente usada<input type="number" min="0" step="0.001" value={product.actualAmount ?? ""} placeholder="No se completa automáticamente" onChange={(event) => updateProduct(product.key, { actualAmount: event.target.value === "" ? undefined : Number(event.target.value) })} /></label>
           <label>Unidad<select value={product.unit ?? "g"} onChange={(event) => updateProduct(product.key, { unit: event.target.value })}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>
           {!product.plannedProductId ? <label className="full-field">Motivo del cambio<input value={product.substitutionReason ?? ""} onChange={(event) => updateProduct(product.key, { substitutionReason: event.target.value })} placeholder="Producto adicional o sustitución" /></label> : null}
         </div> : <label className="omission-reason">Motivo de no aplicación<select value={product.reason ?? "Sin existencia"} onChange={(event) => updateProduct(product.key, { reason: event.target.value })}><option>Actividad no realizada</option><option>Sin existencia</option><option>Sustituido</option><option>No requerido</option><option>Otro</option></select></label>}

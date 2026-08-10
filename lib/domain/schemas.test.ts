@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costMutationSchema, executionDetailsSchema, quickExecutionSchema } from "./schemas";
+import { costMutationSchema, executionDetailsSchema, productCatalogMutationSchema, quickExecutionSchema } from "./schemas";
 
 const base = {
   clientId: "7dfe6b1c-cc03-4a1b-8687-cb07a38d6f56",
@@ -44,6 +44,22 @@ describe("detalle de una ejecución existente", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("exige capacidad cuando se registran estañones", () => {
+    const result = executionDetailsSchema.safeParse({
+      outcome: "completa", executionDate: "2026-08-10", estimatedDate: false,
+      tankCount: 2, workMode: "ninguno", products: [],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("exige personas y tiempo para mano de obra por hora", () => {
+    const result = executionDetailsSchema.safeParse({
+      outcome: "completa", executionDate: "2026-08-10", estimatedDate: false,
+      workMode: "hora", workers: 2, products: [],
+    });
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("registro de costos", () => {
@@ -60,5 +76,19 @@ describe("registro de costos", () => {
   it("exige una explicación para montos estimados", () => {
     expect(costMutationSchema.safeParse({ ...cost, state: "estimado", amount: 25000 }).success).toBe(false);
     expect(costMutationSchema.safeParse({ ...cost, state: "estimado", amount: 25000, note: "Cotización verbal" }).success).toBe(true);
+  });
+});
+
+describe("precio sencillo de catálogo", () => {
+  const product = { name: "Fertilizante 20-20-20", category: "Fertilizante", applicationUnit: "kg", state: "activo" };
+
+  it("acepta una presentación completa", () => {
+    expect(productCatalogMutationSchema.safeParse({
+      ...product, purchaseQuantity: 50, purchaseUnit: "kg", purchasePrice: 32000,
+    }).success).toBe(true);
+  });
+
+  it("rechaza un precio sin presentación", () => {
+    expect(productCatalogMutationSchema.safeParse({ ...product, purchasePrice: 32000 }).success).toBe(false);
   });
 });

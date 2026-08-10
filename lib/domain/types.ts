@@ -98,14 +98,28 @@ export type CostAllocation = {
 export type ExecutionDetail = {
   id: string;
   lotId: string;
-  activity: { id: string; code: string; name: string };
+  activity: {
+    id: string;
+    code: string;
+    name: string;
+    mixingRelevant: boolean;
+    populationRelevant: boolean;
+    plannedSolutionVolumeL?: number;
+  };
   outcome: "completa" | "parcial" | "no_realizada";
   executionDate: string;
   estimatedDate: boolean;
   responsibleName?: string;
   areaM2?: number;
+  plantsTreated?: number;
   hour?: string;
   solutionVolumeL?: number;
+  tankCount?: number;
+  tankCapacityL?: number;
+  workers?: number;
+  workMode: "ninguno" | "hora" | "jornada" | "fijo";
+  workQuantity?: number;
+  laborUnitPrice?: number;
   method?: string;
   equipment?: string;
   weather?: string;
@@ -120,5 +134,8 @@ export type ExecutionDetail = {
     unit?: string;
     reason?: string;
     substitutionReason?: string;
+    plannedAmount?: number;
+    plannedUnit?: string;
+    basis?: "superficie" | "planta" | "concentracion_mezcla" | "tanque" | "total";
   }[];
 };

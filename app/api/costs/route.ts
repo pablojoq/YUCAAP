@@ -79,7 +79,7 @@ export async function PATCH(request: Request) {
   const supabase = await serverSupabase();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  const { data: stored } = await supabase.from("costos").select("id, lote_id, organizacion_id")
+  const { data: stored } = await supabase.from("costos").select("id, lote_id, organizacion_id, ejecucion_producto_id")
     .eq("id", input.data.id).is("eliminado_en", null).maybeSingle();
   if (!stored || stored.lote_id !== input.data.lotId) return NextResponse.json({ error: "Gasto no disponible." }, { status: 404 });
   const context = await ownerContext(supabase, stored.lote_id, auth.user.id);
@@ -94,6 +94,16 @@ export async function PATCH(request: Request) {
     estado: input.data.state, notas: input.data.note ?? null, actualizado_en: now,
   }).eq("id", stored.id).eq("organizacion_id", context.organizationId);
   if (error) return NextResponse.json({ error: error.message }, { status: 409 });
+  if (stored.ejecucion_producto_id) {
+    const { error: productCostError } = await supabase.from("ejecucion_productos").update({
+      costo_calculado: input.data.amount ?? 0,
+      costo_estado: input.data.state,
+      actualizado_en: now,
+    }).eq("id", stored.ejecucion_producto_id).eq("organizacion_id", context.organizationId);
+    if (productCostError) {
+      return NextResponse.json({ error: `El gasto se guardó, pero no se pudo actualizar el producto: ${productCostError.message}` }, { status: 409 });
+    }
+  }
   const pending = await syncPending(supabase, {
     id: stored.id, description: input.data.description, state: input.data.state,
     lotId: context.lotId, organizationId: context.organizationId,

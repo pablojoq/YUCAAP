@@ -7,9 +7,13 @@ import type { CatalogProduct } from "@/lib/data";
 type FormState = {
   id?: string; name: string; category: string; ingredient: string; formulation: string;
   applicationUnit: "g" | "kg" | "ml" | "cc" | "L"; state: "activo" | "descontinuado";
+  purchaseQuantity: string; purchaseUnit: "g" | "kg" | "ml" | "cc" | "L"; purchasePrice: string;
 };
 
-const emptyForm: FormState = { name: "", category: "", ingredient: "", formulation: "", applicationUnit: "cc", state: "activo" };
+const emptyForm: FormState = {
+  name: "", category: "", ingredient: "", formulation: "", applicationUnit: "cc", state: "activo",
+  purchaseQuantity: "", purchaseUnit: "L", purchasePrice: "",
+};
 
 export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
   const router = useRouter();
@@ -18,14 +22,29 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
   const [message, setMessage] = useState("");
 
   function edit(product: CatalogProduct) {
-    setForm({ id: product.id, name: product.name, category: product.category, ingredient: product.ingredient ?? "", formulation: product.formulation ?? "", applicationUnit: product.applicationUnit, state: product.state === "Activo" ? "activo" : "descontinuado" });
+    setForm({
+      id: product.id, name: product.name, category: product.category, ingredient: product.ingredient ?? "",
+      formulation: product.formulation ?? "", applicationUnit: product.applicationUnit,
+      state: product.state === "Activo" ? "activo" : "descontinuado",
+      purchaseQuantity: product.purchaseQuantity?.toString() ?? "",
+      purchaseUnit: product.purchaseUnit ?? (product.applicationUnit === "ml" ? "L" : "kg"),
+      purchasePrice: product.purchasePrice?.toString() ?? "",
+    });
     setMessage("");
   }
 
   async function save() {
     if (!form) return;
     setSaving(true); setMessage("");
-    const response = await fetch("/api/products", { method: form.id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(form) });
+    const response = await fetch("/api/products", {
+      method: form.id ? "PATCH" : "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...form,
+        purchaseQuantity: form.purchaseQuantity === "" ? undefined : Number(form.purchaseQuantity),
+        purchasePrice: form.purchasePrice === "" ? undefined : Number(form.purchasePrice),
+        purchaseUnit: form.purchaseQuantity === "" && form.purchasePrice === "" ? undefined : form.purchaseUnit,
+      }),
+    });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       setMessage(result.error ?? "No se pudo guardar el producto.");
@@ -57,7 +76,7 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
 
   return <>
     <div className="page-head">
-      <div><span className="eyebrow">Catálogo agronómico</span><h1>Productos y recetas</h1><p className="subtitle">La dosis se define por actividad. Los precios permanecen separados y por confirmar.</p></div>
+      <div><span className="eyebrow">Catálogo agronómico</span><h1>Productos y recetas</h1><p className="subtitle">La dosis se define por actividad. Un precio por presentación permite calcular automáticamente lo realmente usado.</p></div>
       <button type="button" onClick={() => { setForm({ ...emptyForm }); setMessage(""); }}>+ Nuevo producto</button>
     </div>
 
@@ -73,6 +92,14 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
         <label>Unidad usual<select value={form.applicationUnit} onChange={(event) => setForm({ ...form, applicationUnit: event.target.value as FormState["applicationUnit"] })}><option>g</option><option>kg</option><option>ml</option><option>cc</option><option>L</option></select></label>
         <label>Estado<select value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value as FormState["state"] })}><option value="activo">Activo</option><option value="descontinuado">Descontinuado</option></select></label>
       </div>
+      <div className="simple-price-entry">
+        <div><strong>Último precio pagado</strong><p className="muted">Opcional. Se guarda en el historial y la app lo aplica a las cantidades realmente utilizadas.</p></div>
+        <div className="form-grid compact-fields">
+          <label>Presentación comprada<input type="number" min="0.001" step="0.001" value={form.purchaseQuantity} onChange={(event) => setForm({ ...form, purchaseQuantity: event.target.value })} placeholder="Ej. 1" /></label>
+          <label>Unidad<select value={form.purchaseUnit} onChange={(event) => setForm({ ...form, purchaseUnit: event.target.value as FormState["purchaseUnit"] })}><option>g</option><option>kg</option><option>ml</option><option>cc</option><option>L</option></select></label>
+          <label>Precio total (₡)<input type="number" min="0" step="1" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} placeholder="Ej. 18500" /></label>
+        </div>
+      </div>
       <div className="form-actions"><button className="button ghost" type="button" onClick={() => setForm(null)}>Cancelar</button><button type="button" disabled={saving} onClick={save}>{saving ? "Guardando…" : "Guardar producto"}</button></div>
     </section> : null}
 
@@ -82,7 +109,7 @@ export function ProductCatalog({ products }: { products: CatalogProduct[] }) {
         <td><strong>{product.name}</strong>{product.ingredient ? <><br /><small className="muted">{product.ingredient}</small></> : null}</td>
         <td>{product.category}</td>
         <td>{product.dose}<br /><small className="muted">{product.recipeCount ? "Calculada para cada lote" : "Sin receta base"}</small></td>
-        <td>{product.price}<br /><small className="muted">Sin precio confirmado</small></td>
+        <td>{product.price}<br /><small className="muted">{product.purchasePrice == null ? "Sin precio confirmado" : "Última compra registrada"}</small></td>
         <td><span className={`pill ${product.state === "Activo" ? "green" : "gray"}`}>{product.state}</span></td>
         <td><div className="table-actions"><button className="button ghost compact-button" type="button" disabled={saving} onClick={() => edit(product)}>Editar</button><button className="button ghost compact-button danger-action" type="button" disabled={saving} onClick={() => archive(product)}>Retirar</button></div></td>
       </tr>)}</tbody>

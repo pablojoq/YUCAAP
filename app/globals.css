@@ -154,6 +154,8 @@ tr:last-child td { border-bottom: 0; }
 .new-product-fields { display: grid; gap: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .product-editor { margin-bottom: 1rem; }
 .product-editor .notice { margin-top: 1rem; }
+.simple-price-entry { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.simple-price-entry p { margin: .25rem 0 0; }
 .table-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .danger-action { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--line)); }
 .execution-detail-card { max-width: 920px; margin: 0 auto; }
@@ -163,6 +165,21 @@ tr:last-child td { border-bottom: 0; }
 .detail-missing { display: grid; gap: .25rem; margin-top: 1rem; }
 .cost-editor { margin-bottom: 1rem; }
 .cost-editor .form-actions { margin-top: 1rem; }
+.simple-choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.simple-choice button { min-height: 66px; background: white; color: var(--ink); border: 2px solid var(--line); }
+.simple-choice button[data-selected="true"] { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.simple-choice small { font-weight: 600; opacity: .75; }
+.simple-number { max-width: 360px; }
+.sub-question { display: grid; gap: .65rem; padding-top: 1rem; margin-top: .25rem; border-top: 1px dashed var(--line); }
+.mix-section { background: #f7fbf8; padding: 1rem; border: 1px solid #cfe2d8; border-radius: 14px; }
+.calculated-line { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 1rem; border-radius: 10px; background: white; border: 1px solid var(--line); }
+.program-reference { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .65rem .8rem; border-radius: 9px; background: #eef4f1; }
+.program-reference small { color: var(--muted); }
+.actual-product { gap: .85rem; }
+.labor-section { background: #fffaf0; padding: 1rem; border: 1px solid #eadbb9; border-radius: 14px; }
+.compact-notice { display: flex; align-items: center; }
+.optional-details summary { cursor: pointer; font-weight: 800; color: var(--green); }
+.optional-details[open] summary { margin-bottom: 1rem; }
 .save-bar { display: grid; gap: .55rem; margin-top: 1.25rem; }
 .save-bar button { min-height: 54px; font-size: 1rem; }
 .notice { padding: .8rem 1rem; border-radius: 11px; background: #fff4d9; color: #654b1e; font-size: .86rem; }

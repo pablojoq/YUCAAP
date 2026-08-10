@@ -11,6 +11,18 @@ export const productDraftSchema = z.object({
 export const productCatalogMutationSchema = productDraftSchema.extend({
   id: z.string().uuid().optional(),
   state: z.enum(["activo", "descontinuado"]).default("activo"),
+  purchaseQuantity: z.number().positive().max(1_000_000).optional(),
+  purchaseUnit: z.enum(["g", "kg", "ml", "cc", "L"]).optional(),
+  purchasePrice: z.number().int().nonnegative().max(1_000_000_000).optional(),
+}).superRefine((product, context) => {
+  const priceFields = [product.purchaseQuantity, product.purchaseUnit, product.purchasePrice];
+  if (priceFields.some((value) => value != null) && priceFields.some((value) => value == null)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["purchasePrice"],
+      message: "Indica precio, cantidad y unidad de la presentación comprada.",
+    });
+  }
 });
 
 export const quickExecutionSchema = z.object({
@@ -46,8 +58,15 @@ export const executionDetailsSchema = z.object({
   estimatedDate: z.boolean().default(false),
   responsibleName: z.string().trim().max(160).optional(),
   areaM2: z.number().positive().max(10_000_000).optional(),
+  plantsTreated: z.number().int().positive().max(100_000_000).optional(),
   hour: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora inválida.").optional(),
   solutionVolumeL: z.number().nonnegative().max(1_000_000).optional(),
+  tankCount: z.number().positive().max(100_000).optional(),
+  tankCapacityL: z.number().positive().max(100_000).optional(),
+  workers: z.number().int().positive().max(10_000).optional(),
+  workMode: z.enum(["ninguno", "hora", "jornada", "fijo"]).default("ninguno"),
+  workQuantity: z.number().positive().max(100_000).optional(),
+  laborUnitPrice: z.number().int().nonnegative().optional(),
   method: z.string().trim().max(200).optional(),
   equipment: z.string().trim().max(200).optional(),
   weather: z.string().trim().max(200).optional(),
@@ -65,6 +84,13 @@ export const executionDetailsSchema = z.object({
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["reason"], message: "Indica por qué no se aplicó el producto." });
     }
   })).default([]),
+}).superRefine((execution, context) => {
+  if ((execution.tankCount == null) !== (execution.tankCapacityL == null)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["tankCount"], message: "Indica cantidad y capacidad de los estañones." });
+  }
+  if (["hora", "jornada"].includes(execution.workMode) && (!execution.workers || !execution.workQuantity)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["workers"], message: "Indica personas y tiempo de trabajo." });
+  }
 });
 
 export type ExecutionDetailsInput = z.infer<typeof executionDetailsSchema>;
