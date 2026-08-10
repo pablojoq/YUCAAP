@@ -69,6 +69,27 @@ export const executionDetailsSchema = z.object({
 
 export type ExecutionDetailsInput = z.infer<typeof executionDetailsSchema>;
 
+export const costMutationSchema = z.object({
+  id: z.string().uuid().optional(),
+  lotId: z.string().uuid(),
+  description: z.string().trim().min(2).max(200),
+  category: z.enum(["producto", "mano_obra", "maquinaria", "transporte", "analisis", "servicio", "otro"]),
+  amount: z.number().int().nonnegative().optional(),
+  state: z.enum(["real", "estimado", "por_confirmar"]),
+  expenseDate: z.string().date(),
+  executionId: z.string().uuid().optional(),
+  note: z.string().trim().max(1000).optional(),
+}).superRefine((cost, context) => {
+  if (cost.state !== "por_confirmar" && (!cost.amount || cost.amount <= 0)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["amount"], message: "Indica un monto mayor que cero." });
+  }
+  if (cost.state === "estimado" && !cost.note) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["note"], message: "Explica cómo se estimó el monto." });
+  }
+});
+
+export type CostMutationInput = z.infer<typeof costMutationSchema>;
+
 export const createLotSchema = z.object({
   code: z.string().trim().min(2).max(30).transform((value) => value.toUpperCase()),
   name: z.string().trim().min(2).max(120),

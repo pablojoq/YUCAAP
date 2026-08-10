@@ -13,6 +13,7 @@ function PendingCard({ item, lotId, returnTo }: { item: PendingItem; lotId: stri
   const [saving, setSaving] = useState(false);
   const canResolveHere = item.field === "fecha_ejecucion";
   const detailHref = item.executionId ? `/lotes/${lotId}/ejecuciones/${item.executionId}` : null;
+  const costHref = item.costId ? `/lotes/${lotId}/costos?editar=${item.costId}` : null;
 
   async function resolve() {
     setSaving(true);
@@ -34,8 +35,8 @@ function PendingCard({ item, lotId, returnTo }: { item: PendingItem; lotId: stri
     <footer>
       <span className="muted">{item.type} · {item.responsible}</span>
       <div className="page-actions">
-        {detailHref ? <Link className="button" href={detailHref}>Completar registro</Link> : item.originActivityId ? <Link className="button ghost" href={`/lotes/${lotId}/ejecucion/rapido?actividad=${item.originActivityId}&returnTo=${encodeURIComponent(returnTo)}`}>Ver actividad</Link> : null}
-        {canResolveHere ? <button type="button" onClick={() => setOpen(true)}>Resolver aquí</button> : !detailHref ? <span className="pill gray">Editor específico pendiente</span> : null}
+        {detailHref ? <Link className="button" href={detailHref}>Completar registro</Link> : costHref ? <Link className="button" href={costHref}>Completar gasto</Link> : item.originActivityId ? <Link className="button ghost" href={`/lotes/${lotId}/ejecucion/rapido?actividad=${item.originActivityId}&returnTo=${encodeURIComponent(returnTo)}`}>Ver actividad</Link> : null}
+        {canResolveHere ? <button type="button" onClick={() => setOpen(true)}>Resolver aquí</button> : !detailHref && !costHref ? <span className="pill gray">Editor específico pendiente</span> : null}
       </div>
     </footer>
   </article>;

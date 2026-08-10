@@ -385,6 +385,10 @@ export type CostSummary = {
     category: string;
     amount: number;
     state: "real" | "estimado" | "por_confirmar";
+    date: string;
+    note?: string;
+    executionId?: string;
+    activity?: string;
   }[];
 };
 
@@ -396,26 +400,36 @@ export async function costsForLot(lot: LotSummary): Promise<CostSummary> {
       unconfirmedCount: 3,
       perPlant: 85.92,
       rows: [
-        { id: "1", description: "Rastra · 2 pases", category: "Maquinaria", amount: 23333, state: "real" },
-        { id: "2", description: "Subsolado", category: "Maquinaria", amount: 23333, state: "real" },
-        { id: "3", description: "Encamado", category: "Maquinaria", amount: 23334, state: "real" },
+        { id: "1", description: "Rastra · 2 pases", category: "maquinaria", amount: 23333, state: "real", date: agriculturalToday().toISOString().slice(0, 10) },
+        { id: "2", description: "Subsolado", category: "maquinaria", amount: 23333, state: "real", date: agriculturalToday().toISOString().slice(0, 10) },
+        { id: "3", description: "Encamado", category: "maquinaria", amount: 23334, state: "real", date: agriculturalToday().toISOString().slice(0, 10) },
       ],
     };
   }
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("costos")
-    .select("id, descripcion, categoria, monto, estado")
+    .select("id, descripcion, categoria, monto, estado, fecha_gasto, notas, ejecucion_id, actividades_ejecutadas(actividades_planificadas(codigo, nombre))")
     .eq("lote_id", lot.id)
     .eq("es_grupo", false)
     .is("eliminado_en", null)
     .order("fecha_gasto", { ascending: false });
-  const rows = (data ?? []).map((item) => ({
+  const rows = ((data ?? []) as unknown as {
+    id: string; descripcion: string; categoria: string; monto: number | string; estado: CostSummary["rows"][number]["state"];
+    fecha_gasto: string; notas: string | null; ejecucion_id: string | null;
+    actividades_ejecutadas: { actividades_planificadas: { codigo: string; nombre: string } | null } | null;
+  }[]).map((item) => ({
     id: item.id,
     description: item.descripcion,
     category: item.categoria,
     amount: Number(item.monto),
     state: item.estado as CostSummary["rows"][number]["state"],
+    date: item.fecha_gasto,
+    note: item.notas ?? undefined,
+    executionId: item.ejecucion_id ?? undefined,
+    activity: item.actividades_ejecutadas?.actividades_planificadas
+      ? `${item.actividades_ejecutadas.actividades_planificadas.codigo} · ${item.actividades_ejecutadas.actividades_planificadas.nombre}`
+      : undefined,
   }));
   const confirmed = rows.filter((item) => item.state === "real").reduce((sum, item) => sum + item.amount, 0);
   return {
@@ -425,6 +439,38 @@ export async function costsForLot(lot: LotSummary): Promise<CostSummary> {
     perPlant: lot.plants ? confirmed / lot.plants : 0,
     rows,
   };
+}
+
+export type CostExecutionOption = { id: string; label: string };
+
+export async function costExecutionOptions(lotId: string): Promise<CostExecutionOption[]> {
+  if (!hasSupabase()) return demoActivities.flatMap((activity) => activity.execution?.id ? [{ id: activity.execution.id, label: `${activity.code} · ${activity.name}` }] : []);
+  const supabase = await serverSupabase();
+  const { data, error } = await supabase.from("actividades_ejecutadas")
+    .select("id, fecha_ejecucion, actividades_planificadas(codigo, nombre)")
+    .eq("lote_id", lotId).is("eliminado_en", null).order("fecha_ejecucion", { ascending: false });
+  if (error) throw new Error(`No se pudieron cargar las ejecuciones del lote: ${error.message}`);
+  return ((data ?? []) as unknown as {
+    id: string; fecha_ejecucion: string; actividades_planificadas: { codigo: string; nombre: string } | null;
+  }[]).map((execution) => ({
+    id: execution.id,
+    label: execution.actividades_planificadas
+      ? `${execution.actividades_planificadas.codigo} · ${execution.actividades_planificadas.nombre} · ${execution.fecha_ejecucion}`
+      : `Registro del ${execution.fecha_ejecucion}`,
+  }));
+}
+
+export async function canManageCosts(lotId: string) {
+  if (!hasSupabase()) return true;
+  const supabase = await serverSupabase();
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return false;
+  const { data: lot } = await supabase.from("lotes").select("organizacion_id").eq("id", lotId).is("eliminado_en", null).maybeSingle();
+  if (!lot) return false;
+  const { data: membership } = await supabase.from("miembros_organizacion").select("id")
+    .eq("organizacion_id", lot.organizacion_id).eq("usuario_id", auth.user.id).eq("rol", "propietario")
+    .eq("activo", true).is("eliminado_en", null).maybeSingle();
+  return Boolean(membership);
 }
 
 export type PendingItem = {
@@ -439,6 +485,7 @@ export type PendingItem = {
   recommendedAction?: string | null;
   originActivityId?: string | null;
   executionId?: string | null;
+  costId?: string | null;
 };
 
 export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
@@ -453,14 +500,14 @@ export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("pendientes")
-    .select("id, codigo, tema, dato_faltante, tipo, prioridad, creado_en, responsable_id, accion_recomendada, planificada_id, ejecucion_id, actividades_ejecutadas(planificada_id)")
+    .select("id, codigo, tema, dato_faltante, tipo, prioridad, creado_en, responsable_id, accion_recomendada, planificada_id, ejecucion_id, costo_id, actividades_ejecutadas(planificada_id)")
     .eq("lote_id", lotId)
     .in("estado", ["pendiente", "por_confirmar"])
     .is("eliminado_en", null)
     .order("creado_en");
   return ((data ?? []) as unknown as {
     id: string; codigo: number; tema: string; dato_faltante: string; tipo: string; prioridad: PendingItem["priority"];
-    creado_en: string; responsable_id: string | null; accion_recomendada: string | null; planificada_id: string | null; ejecucion_id: string | null;
+    creado_en: string; responsable_id: string | null; accion_recomendada: string | null; planificada_id: string | null; ejecucion_id: string | null; costo_id: string | null;
     actividades_ejecutadas: { planificada_id: string | null } | null;
   }[]).map((item) => ({
     id: item.id,
@@ -474,5 +521,6 @@ export async function pendingForLot(lotId: string): Promise<PendingItem[]> {
     recommendedAction: item.accion_recomendada,
     originActivityId: item.planificada_id ?? item.actividades_ejecutadas?.planificada_id ?? null,
     executionId: item.ejecucion_id,
+    costId: item.costo_id,
   }));
 }

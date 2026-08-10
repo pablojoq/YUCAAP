@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executionDetailsSchema, quickExecutionSchema } from "./schemas";
+import { costMutationSchema, executionDetailsSchema, quickExecutionSchema } from "./schemas";
 
 const base = {
   clientId: "7dfe6b1c-cc03-4a1b-8687-cb07a38d6f56",
@@ -43,5 +43,22 @@ describe("detalle de una ejecución existente", () => {
       products: [{ id: "72f808a8-c81f-47d8-abfc-520255a32969", applied: false }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("registro de costos", () => {
+  const cost = {
+    lotId: "7dfe6b1c-cc03-4a1b-8687-cb07a38d6f56", description: "Aplicación de fertilizante",
+    category: "producto", expenseDate: "2026-08-10",
+  };
+
+  it("acepta un gasto real y uno por confirmar sin monto", () => {
+    expect(costMutationSchema.safeParse({ ...cost, state: "real", amount: 70000 }).success).toBe(true);
+    expect(costMutationSchema.safeParse({ ...cost, state: "por_confirmar" }).success).toBe(true);
+  });
+
+  it("exige una explicación para montos estimados", () => {
+    expect(costMutationSchema.safeParse({ ...cost, state: "estimado", amount: 25000 }).success).toBe(false);
+    expect(costMutationSchema.safeParse({ ...cost, state: "estimado", amount: 25000, note: "Cotización verbal" }).success).toBe(true);
   });
 });
