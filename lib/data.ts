@@ -18,11 +18,30 @@ export type LotSummary = {
   status: "planificado" | "activo" | "finalizado";
 };
 export type QuickProduct = {
-  plannedProductId: string;
+  key: string;
+  plannedProductId?: string;
+  productId?: string;
   name: string;
   amount: string;
   applied: boolean;
   state?: "activo" | "descontinuado";
+  actualAmount?: number;
+  unit?: string;
+  reason?: string;
+  substitutionReason?: string;
+  newProduct?: {
+    name: string;
+    category: string;
+    ingredient?: string;
+    formulation?: string;
+    applicationUnit: "g" | "kg" | "ml" | "cc" | "L";
+  };
+};
+
+export type QuickProductOption = { id: string; name: string; category: string; defaultUnit: string };
+export type CatalogProduct = {
+  id: string; name: string; category: string; ingredient: string | null; formulation: string | null;
+  applicationUnit: "g" | "ml"; dose: string; recipeCount: number; price: string; state: "Activo" | "Descontinuado";
 };
 
 export function hasSupabase() {
@@ -233,45 +252,77 @@ export async function plannedProducts(
 ): Promise<QuickProduct[]> {
   if (!hasSupabase()) {
     return [
-      { plannedProductId: "verango", name: "Verango 50 SC", amount: "150 cc", applied: true },
-      { plannedProductId: "manager", name: "Manager 35 SC", amount: "60 cc", applied: true },
-      { plannedProductId: "tecnophy", name: "Tecnophy pH", amount: "30 cc", applied: true },
+      { key: "verango", plannedProductId: "verango", name: "Verango 50 SC", amount: "150 cc", actualAmount: 150, unit: "cc", applied: true },
+      { key: "manager", plannedProductId: "manager", name: "Manager 35 SC", amount: "60 cc", actualAmount: 60, unit: "cc", applied: true },
+      { key: "tecnophy", plannedProductId: "tecnophy", name: "Tecnophy pH", amount: "30 cc", actualAmount: 30, unit: "cc", applied: true },
     ];
   }
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("planificada_productos")
-    .select("id, cantidad_original, unidad_original, productos(nombre_comercial, estado)")
+    .select("id, producto_id, cantidad_original, unidad_original, productos(nombre_comercial, estado)")
     .eq("planificada_id", plannedActivityId)
     .is("eliminado_en", null);
   return ((data ?? []) as unknown as {
     id: string;
+    producto_id: string;
     cantidad_original: number;
     unidad_original: string;
     productos: { nombre_comercial: string; estado: "activo" | "descontinuado" } | null;
   }[]).map((item) => ({
+    key: item.id,
     plannedProductId: item.id,
+    productId: item.producto_id,
     name: item.productos?.nombre_comercial ?? "Producto",
     amount: `${item.cantidad_original} ${item.unidad_original}`,
+    actualAmount: Number(item.cantidad_original),
+    unit: item.unidad_original,
     applied: item.productos?.estado !== "descontinuado",
     state: item.productos?.estado,
   }));
 }
 
-export async function productsForOrganization() {
-  if (!hasSupabase()) return demoProducts.map((product) => ({ ...product, recipeCount: 1 }));
+export async function quickProductOptions(plannedActivityId: string): Promise<QuickProductOption[]> {
+  if (!hasSupabase()) return demoProducts.map((product, index) => ({ id: `demo-${index}`, name: product.name, category: product.category, defaultUnit: product.dose.includes("cc") ? "cc" : "g" }));
+  const supabase = await serverSupabase();
+  const { data: activity, error: activityError } = await supabase.from("actividades_planificadas")
+    .select("organizacion_id")
+    .eq("id", plannedActivityId)
+    .is("eliminado_en", null)
+    .single();
+  if (activityError || !activity) throw new Error("No se pudo identificar la organización de la actividad.");
+  const { data, error } = await supabase.from("productos")
+    .select("id, nombre_comercial, categoria, unidad_base")
+    .eq("organizacion_id", activity.organizacion_id)
+    .eq("estado", "activo")
+    .is("eliminado_en", null)
+    .order("nombre_comercial");
+  if (error) throw new Error(`No se pudo cargar el catálogo: ${error.message}`);
+  return (data ?? []).map((product) => ({ id: product.id, name: product.nombre_comercial, category: product.categoria, defaultUnit: product.unidad_base === "ml" ? "cc" : "g" }));
+}
+
+export async function productsForOrganization(): Promise<CatalogProduct[]> {
+  if (!hasSupabase()) return demoProducts.map((product, index) => ({
+    id: `demo-${index}`, name: product.name, category: product.category, ingredient: null, formulation: null,
+    applicationUnit: product.dose.includes("cc") ? "ml" : "g", dose: product.dose, recipeCount: 1, price: product.price,
+    state: product.state as "Activo" | "Descontinuado",
+  }));
   const supabase = await serverSupabase();
   const { data } = await supabase
     .from("productos")
-    .select("nombre_comercial, categoria, dosis_recomendada_max, dosis_unidad, precio_referencia, estado, actividad_base_productos(dosis, dosis_unidad)")
+    .select("id, nombre_comercial, categoria, ingrediente_activo, formulacion, dimension, unidad_base, dosis_recomendada_max, dosis_unidad, precio_referencia, estado, actividad_base_productos(dosis, dosis_unidad)")
     .is("eliminado_en", null)
     .order("nombre_comercial");
   return ((data ?? []) as unknown as {
-    nombre_comercial: string; categoria: string; dosis_recomendada_max: number | null; dosis_unidad: string | null;
+    id: string; nombre_comercial: string; categoria: string; ingrediente_activo: string | null; formulacion: string | null; dimension: "masa" | "volumen"; unidad_base: "g" | "ml"; dosis_recomendada_max: number | null; dosis_unidad: string | null;
     precio_referencia: number | null; estado: string; actividad_base_productos: { dosis: number | string; dosis_unidad: string }[] | null;
   }[]).map((item) => ({
+    id: item.id,
     name: item.nombre_comercial,
     category: item.categoria,
+    ingredient: item.ingrediente_activo,
+    formulation: item.formulacion,
+    applicationUnit: item.unidad_base,
     dose: item.actividad_base_productos?.length
       ? item.actividad_base_productos.length === 1
         ? `${item.actividad_base_productos[0].dosis} ${item.actividad_base_productos[0].dosis_unidad}`
@@ -279,7 +330,7 @@ export async function productsForOrganization() {
       : item.dosis_recomendada_max == null ? "Por confirmar" : `${item.dosis_recomendada_max} ${item.dosis_unidad ?? ""}`,
     recipeCount: item.actividad_base_productos?.length ?? 0,
     price: item.precio_referencia == null ? "Por confirmar" : new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC", maximumFractionDigits: 0 }).format(item.precio_referencia),
-    state: item.estado === "activo" ? "Activo" : "Descontinuado",
+    state: item.estado === "activo" ? "Activo" as const : "Descontinuado" as const,
   }));
 }
 

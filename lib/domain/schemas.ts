@@ -1,5 +1,18 @@
 import { z } from "zod";
 
+export const productDraftSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  category: z.string().trim().min(2).max(80),
+  ingredient: z.string().trim().max(160).optional(),
+  formulation: z.string().trim().max(120).optional(),
+  applicationUnit: z.enum(["g", "kg", "ml", "cc", "L"]),
+});
+
+export const productCatalogMutationSchema = productDraftSchema.extend({
+  id: z.string().uuid().optional(),
+  state: z.enum(["activo", "descontinuado"]).default("activo"),
+});
+
 export const quickExecutionSchema = z.object({
   clientId: z.string().uuid(),
   plannedActivityId: z.string().min(1),
@@ -11,17 +24,21 @@ export const quickExecutionSchema = z.object({
   products: z
     .array(
       z.object({
-        plannedProductId: z.string(),
+        plannedProductId: z.string().min(1).optional(),
+        productId: z.string().uuid().optional(),
+        newProduct: productDraftSchema.optional(),
         applied: z.boolean(),
         actualAmount: z.number().nonnegative().optional(),
         unit: z.string().optional(),
         reason: z.string().max(300).optional(),
-      }),
+        substitutionReason: z.string().max(300).optional(),
+      }).refine((item) => Boolean(item.plannedProductId || item.productId || item.newProduct), "Producto sin referencia."),
     )
     .default([]),
 });
 
 export type QuickExecutionInput = z.infer<typeof quickExecutionSchema>;
+export type ProductDraftInput = z.infer<typeof productDraftSchema>;
 
 export const createLotSchema = z.object({
   code: z.string().trim().min(2).max(30).transform((value) => value.toUpperCase()),

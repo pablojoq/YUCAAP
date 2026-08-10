@@ -136,6 +136,24 @@ tr:last-child td { border-bottom: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .product-check { border: 1px solid var(--line); padding: .9rem; border-radius: 12px; display: flex; gap: .7rem; align-items: center; }
 .product-check input { width: 20px; min-height: 20px; }
+.checkbox-label { display: flex; align-items: center; gap: .65rem; margin-top: 1.5rem; }
+.checkbox-label input { width: 20px; min-height: 20px; }
+.product-heading { margin-top: 1.5rem; }
+.product-heading h3 { margin: .25rem 0 0; }
+.product-entry-list { display: grid; gap: .75rem; }
+.product-entry { border: 1px solid var(--line); border-radius: 14px; padding: .9rem; background: white; }
+.product-entry-head { display: flex; justify-content: space-between; gap: .75rem; align-items: center; }
+.product-entry .product-check { flex: 1; border: 0; padding: 0; }
+.compact-button { min-height: 36px; padding: .45rem .65rem; }
+.compact-fields { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.full-field { grid-column: 1 / -1; }
+.omission-reason { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.add-product-panel { display: grid; gap: .75rem; margin-top: 1rem; padding: 1rem; border: 1px dashed #aebeb3; border-radius: 14px; background: #f5f7f1; }
+.add-product-panel h3 { margin: 0; }
+.catalog-picker { display: grid; grid-template-columns: 1fr auto; gap: .6rem; }
+.new-product-fields { display: grid; gap: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.product-editor { margin-bottom: 1rem; }
+.product-editor .notice { margin-top: 1rem; }
 .save-bar { display: grid; gap: .55rem; margin-top: 1.25rem; }
 .save-bar button { min-height: 54px; font-size: 1rem; }
 .notice { padding: .8rem 1rem; border-radius: 11px; background: #fff4d9; color: #654b1e; font-size: .86rem; }
@@ -232,6 +250,8 @@ tr:last-child td { border-bottom: 0; }
   .task .button { grid-column: 1 / -1; }
   .task-actions { grid-column: 1 / -1; justify-content: space-between; }
   .form-grid { grid-template-columns: 1fr; }
+  .catalog-picker { grid-template-columns: 1fr; }
+  .product-entry-head { align-items: flex-start; }
   .outcomes { gap: .35rem; }
   .outcome { font-size: .78rem; padding: .4rem; }
 }
