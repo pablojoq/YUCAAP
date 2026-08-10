@@ -92,6 +92,14 @@ const { data: pendingSample, error: pendingRelationError } = await supabase
   .from("pendientes")
   .select("id, actividades_ejecutadas(planificada_id)")
   .limit(1);
+const { error: fieldCaptureError } = await supabase
+  .from("actividades_ejecutadas")
+  .select("id, plantas_tratadas, numero_tanques, capacidad_tanque_l, trabajadores, trabajo_cantidad, trabajo_unidad")
+  .limit(1);
+const { error: derivedCostError } = await supabase
+  .from("costos")
+  .select("id, cantidad, unidad, costo_unitario, personas, origen, producto_id, ejecucion_producto_id")
+  .limit(1);
 
 console.log(
   JSON.stringify(
@@ -135,6 +143,11 @@ console.log(
         ok: !pendingRelationError,
         message: pendingRelationError?.message ?? null,
         sampleFound: Boolean(pendingSample?.[0]),
+      },
+      simpleFieldCapture: {
+        ok: !fieldCaptureError && !derivedCostError,
+        executionFields: fieldCaptureError?.message ?? "ok",
+        costFields: derivedCostError?.message ?? "ok",
       },
     },
     null,
