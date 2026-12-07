@@ -1,0 +1,529 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import {
+  activitySchema,
+  doseUnits,
+  phases,
+  phaseNames,
+  tankDoses,
+  type PlanActivity,
+  type PlanInput,
+  type Product,
+  type Workspace,
+  type Command,
+} from "@/lib/field/domain";
+import { Sheet } from "./sheet";
+import { Icon } from "./icon";
+export type Mutate = (command: Command) => Promise<string>;
+const unitBasis = (unit: string): PlanInput["basis"] =>
+  unit.includes("planta")
+    ? "planta"
+    : unit.includes("200L")
+      ? "concentracion_mezcla"
+      : unit.includes("ha") || unit.includes("m²")
+        ? "superficie"
+        : "total";
+
+export function DoseCalculator({ dose, unit }: { dose: number; unit: string }) {
+  const values = tankDoses(dose, unit);
+  if (!values)
+    return (
+      <span className="small-text">
+        La conversión por estañón requiere una dosis por hectárea.
+      </span>
+    );
+  return (
+    <div className="dose-calculator">
+      <span className="eyebrow">
+        <Icon name="drop" />
+        Estañones de 200 L
+      </span>
+      <div>
+        <span>1 estañón / ha</span>
+        <strong>
+          {values.one.toLocaleString("es-CR")} {values.unit}{" "}
+          <small>por 200 L</small>
+        </strong>
+      </div>
+      <div>
+        <span>2 estañones / ha</span>
+        <strong>
+          {values.two.toLocaleString("es-CR")} {values.unit}{" "}
+          <small>por 200 L</small>
+        </strong>
+      </div>
+    </div>
+  );
+}
+export function ProductForm({
+  product,
+  onSave,
+  onCancel,
+  owner = true,
+}: {
+  product?: Product;
+  onSave: (p: Product) => Promise<void>;
+  onCancel: () => void;
+  owner?: boolean;
+}) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const f = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await onSave({
+        id: product?.id ?? crypto.randomUUID(),
+        name: String(f.get("name")),
+        ingredient: String(f.get("ingredient")),
+        category: String(f.get("category") || "Insumo"),
+        unit: String(f.get("unit")).split("/")[0],
+        dose: f.get("dose") === "" ? undefined : Number(f.get("dose")),
+        doseUnit: String(f.get("unit")),
+        active: product?.active ?? true,
+      });
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "No pudimos guardar el producto.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="field-form">
+      <label>
+        Nombre comercial
+        <input
+          name="name"
+          required
+          minLength={2}
+          maxLength={120}
+          defaultValue={product?.name}
+        />
+      </label>
+      <label>
+        Ingrediente activo
+        <input
+          name="ingredient"
+          maxLength={160}
+          defaultValue={product?.ingredient}
+        />
+      </label>
+      <div className="form-pair">
+        <label>
+          Dosis por hectárea
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            name="dose"
+            defaultValue={product?.dose}
+          />
+        </label>
+        <label>
+          Unidad
+          <select name="unit" defaultValue={product?.doseUnit || "cc/ha"}>
+            {doseUnits.map((u) => (
+              <option key={u}>{u}</option>
+            ))}
+            <option>unidad</option>
+          </select>
+        </label>
+      </div>
+      <details>
+        <summary>Categoría opcional</summary>
+        <label>
+          Categoría
+          <input
+            name="category"
+            maxLength={80}
+            defaultValue={product?.category}
+          />
+        </label>
+      </details>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="form-actions">
+        <button type="button" className="button secondary" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button disabled={busy} type="submit">
+          {busy ? "Guardando…" : "Guardar producto"}
+        </button>
+      </div>
+      {product && owner && (
+        <button
+          className="text-button danger"
+          type="button"
+          onClick={async () => {
+            if (
+              window.confirm(
+                `¿${product.active ? "Retirar" : "Reactivar"} ${product.name}? Su historial se conserva.`,
+              )
+            ) {
+              setBusy(true);
+              try {
+                await onSave({ ...product, active: !product.active });
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "No pudimos cambiar el producto.",
+                );
+              } finally {
+                setBusy(false);
+              }
+            }
+          }}
+        >
+          <Icon name="trash" />
+          {product.active ? "Retirar producto" : "Reactivar producto"}
+        </button>
+      )}
+    </form>
+  );
+}
+export function ProductPicker({
+  products,
+  onPick,
+  onCreate,
+  onClose,
+}: {
+  products: Product[];
+  onPick: (p: Product) => void;
+  onCreate: () => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const options = products.filter(
+    (p) =>
+      p.active &&
+      `${p.name} ${p.ingredient}`
+        .toLocaleLowerCase()
+        .includes(search.toLocaleLowerCase()),
+  );
+  return (
+    <Sheet title="Elegir insumo" onClose={onClose}>
+      <label className="search-field">
+        <Icon name="search" />
+        <span className="sr-only">Buscar producto</span>
+        <input
+          autoFocus
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Nombre o ingrediente"
+        />
+      </label>
+      <div className="picker-list">
+        {options.map((p) => (
+          <button
+            type="button"
+            className="picker-option"
+            key={p.id}
+            onClick={() => onPick(p)}
+          >
+            <span className="activity-symbol">
+              <Icon name="bottle" />
+            </span>
+            <span>
+              <strong>{p.name}</strong>
+              <small>{p.ingredient || p.category}</small>
+            </span>
+            <Icon name="plus" />
+          </button>
+        ))}
+        {!options.length && (
+          <p className="quiet-empty">No encontramos ese producto.</p>
+        )}
+      </div>
+      <button
+        className="button secondary full-width"
+        type="button"
+        onClick={onCreate}
+      >
+        <Icon name="plus" />
+        Crear producto
+      </button>
+    </Sheet>
+  );
+}
+export function ActivityEditor({
+  activity,
+  workspace,
+  mutate,
+  onSave,
+  onClose,
+}: {
+  activity: PlanActivity;
+  workspace: Workspace;
+  mutate: Mutate;
+  onSave: (a: PlanActivity) => void;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(structuredClone(activity));
+  const [hasInputs, setHasInputs] = useState(!!activity.inputs.length);
+  const [picker, setPicker] = useState(false);
+  const [create, setCreate] = useState(false);
+  const [error, setError] = useState("");
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const result = activitySchema.safeParse({
+      ...draft,
+      inputs: hasInputs ? draft.inputs : [],
+    });
+    if (!result.success) {
+      setError(result.error.issues[0]?.message ?? "Revisa la actividad.");
+      return;
+    }
+    onSave(result.data);
+  }
+  function addProduct(p: Product) {
+    setDraft((d) => ({
+      ...d,
+      inputs: d.inputs.some((i) => i.productId === p.id)
+        ? d.inputs
+        : [
+            ...d.inputs,
+            {
+              productId: p.id,
+              dose: p.dose ?? 0,
+              unit: p.doseUnit || "cc/ha",
+              basis: unitBasis(p.doseUnit || "cc/ha"),
+            },
+          ],
+    }));
+    setPicker(false);
+  }
+  return (
+    <Sheet title={activity.name || "Nueva actividad"} onClose={onClose}>
+      <form onSubmit={submit} className="field-form">
+        <fieldset>
+          <legend>Etapa</legend>
+          <div className="choice-row">
+            {phases.map((p) => (
+              <button
+                type="button"
+                className={`choice ${draft.phase === p ? "selected" : ""}`}
+                aria-pressed={draft.phase === p}
+                key={p}
+                onClick={() => setDraft({ ...draft, phase: p })}
+              >
+                <Icon
+                  name={
+                    p === "preparacion"
+                      ? "tractor"
+                      : p === "vegetativo"
+                        ? "leaf"
+                        : "root"
+                  }
+                />
+                {phaseNames[p]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label>
+          Nombre de la actividad
+          <input
+            autoFocus
+            required
+            minLength={2}
+            maxLength={160}
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            placeholder="Ej. Fertilización al suelo 1"
+          />
+        </label>
+        <label>
+          Días desde la siembra (DDS)
+          <input
+            type="number"
+            inputMode="numeric"
+            required
+            min="-730"
+            max="3650"
+            value={draft.day}
+            onChange={(e) =>
+              setDraft({ ...draft, day: Number(e.target.value) })
+            }
+          />
+          <small>Antes de sembrar: −30 · Siembra: 0 · Después: 24</small>
+        </label>
+        <details open={draft.endDay != null}>
+          <summary>Definir una ventana de días</summary>
+          <label>
+            Hasta el día
+            <input
+              type="number"
+              min={draft.day}
+              max="3650"
+              value={draft.endDay ?? ""}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  endDay:
+                    e.target.value === "" ? undefined : Number(e.target.value),
+                })
+              }
+            />
+          </label>
+        </details>
+        <label>
+          Descripción breve
+          <input
+            maxLength={500}
+            value={draft.description}
+            onChange={(e) =>
+              setDraft({ ...draft, description: e.target.value })
+            }
+            placeholder="Una indicación corta"
+          />
+        </label>
+        <fieldset>
+          <legend>¿Requiere insumos?</legend>
+          <div className="choice-row">
+            {[false, true].map((v) => (
+              <button
+                type="button"
+                className={`choice ${hasInputs === v ? "selected" : ""}`}
+                aria-pressed={hasInputs === v}
+                key={String(v)}
+                onClick={() => setHasInputs(v)}
+              >
+                {v ? "Sí" : "No"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        {hasInputs && (
+          <div className="input-list">
+            {draft.inputs.map((input, index) => {
+              const p = workspace.products.find(
+                (p) => p.id === input.productId,
+              );
+              return (
+                <div className="input-editor" key={input.productId}>
+                  <div className="row-between">
+                    <strong>{p?.name ?? "Producto histórico"}</strong>
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label={`Quitar ${p?.name ?? "producto"}`}
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          inputs: draft.inputs.filter((_, i) => i !== index),
+                        })
+                      }
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                  <div className="form-pair">
+                    <label>
+                      Dosis
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={input.dose}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            inputs: draft.inputs.map((i, k) =>
+                              k === index
+                                ? { ...i, dose: Number(e.target.value) }
+                                : i,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Unidad
+                      <select
+                        value={input.unit}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            inputs: draft.inputs.map((i, k) =>
+                              k === index
+                                ? {
+                                    ...i,
+                                    unit: e.target.value,
+                                    basis: unitBasis(e.target.value),
+                                  }
+                                : i,
+                            ),
+                          })
+                        }
+                      >
+                        {!doseUnits.includes(
+                          input.unit as (typeof doseUnits)[number],
+                        ) && <option>{input.unit}</option>}
+                        {doseUnits.map((u) => (
+                          <option key={u}>{u}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <DoseCalculator dose={input.dose} unit={input.unit} />
+                </div>
+              );
+            })}
+            <button
+              className="button secondary"
+              type="button"
+              onClick={() => setPicker(true)}
+            >
+              <Icon name="plus" />
+              Agregar insumo
+            </button>
+          </div>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="full-width">
+          Guardar actividad
+        </button>
+      </form>
+      {picker && (
+        <ProductPicker
+          products={workspace.products}
+          onPick={addProduct}
+          onClose={() => setPicker(false)}
+          onCreate={() => {
+            setPicker(false);
+            setCreate(true);
+          }}
+        />
+      )}
+      {create && (
+        <Sheet title="Crear producto" onClose={() => setCreate(false)}>
+          <ProductForm
+            onCancel={() => setCreate(false)}
+            onSave={async (p) => {
+              await mutate({
+                type: "product",
+                clientId: crypto.randomUUID(),
+                product: p,
+              });
+              addProduct(p);
+              setCreate(false);
+            }}
+          />
+        </Sheet>
+      )}
+    </Sheet>
+  );
+}

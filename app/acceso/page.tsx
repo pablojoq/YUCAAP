@@ -1,11 +1,13 @@
 import { LoginForm } from "@/components/login-form";
+import { Icon } from "@/components/field/icon";
 
 export const metadata = { title: "Acceso" };
 
 export default function LoginPage() {
   return (
-    <div className="content"><div className="card quick-card">
-      <span className="eyebrow">Acceso por invitación</span><h1>Entra a tu finca</h1><p className="subtitle">No existe registro público. El propietario invita a cada miembro y asigna su rol.</p>
+    <div className="auth-page"><div className="auth-card">
+      <div className="brand"><span className="brand-symbol"><Icon name="leaf"/></span><span>Yuca<span className="brand-light">App</span></span></div>
+      <h1>Tu finca, al día.</h1><p className="subtitle">Ingresa para continuar con tus labores.</p>
       <LoginForm />
     </div></div>
   );

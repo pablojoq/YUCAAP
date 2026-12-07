@@ -1,0 +1,800 @@
+// Verificación PostgreSQL en memoria. No lee .env.local ni conecta a Supabase.
+import { readFileSync } from "node:fs";
+import { PGlite } from "../.tools/field-qa/node_modules/@electric-sql/pglite/dist/index.js";
+import assert from "node:assert/strict";
+const db = new PGlite();
+await db.exec(`create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint);create table storage.objects(id uuid,bucket_id text,name text);
+create function storage.foldername(text) returns text[] language sql as $$select string_to_array($1,'/')$$;`);
+await db.exec(
+  readFileSync("supabase/migrations/0001_pilot.sql", "utf8").replace(
+    "create extension if not exists pgcrypto;",
+    "",
+  ),
+);
+await db.exec(
+  readFileSync("supabase/migrations/0002_simple_field_capture.sql", "utf8"),
+);
+await db.exec(
+  readFileSync("supabase/migrations/0003_field_redesign.sql", "utf8"),
+);
+await db.exec(
+  readFileSync("supabase/migrations/0003_field_redesign.sql", "utf8"),
+);
+const owner = crypto.randomUUID(),
+  operator = crypto.randomUUID(),
+  org = crypto.randomUUID(),
+  foreign = crypto.randomUUID();
+await db.query("insert into auth.users(id) values($1),($2)", [owner, operator]);
+await db.query(
+  "insert into organizaciones(id,nombre) values($1,'Prueba'),($2,'Ajena')",
+  [org, foreign],
+);
+await db.query(
+  "insert into miembros_organizacion(organizacion_id,usuario_id,rol) values($1,$2,'propietario'),($1,$3,'operador')",
+  [org, owner, operator],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+const call = async (command) =>
+  (
+    await db.query("select operar_campo($1,$2::jsonb) as result", [
+      org,
+      JSON.stringify(command),
+    ])
+  ).rows[0].result;
+const productId = crypto.randomUUID();
+await call({
+  type: "product",
+  clientId: crypto.randomUUID(),
+  product: {
+    id: productId,
+    name: "Mirador 25 SC",
+    ingredient: "Azoxystrobin",
+    category: "Fungicida",
+    unit: "cc",
+    dose: 200,
+    doseUnit: "cc/ha",
+    active: true,
+  },
+});
+const planId = crypto.randomUUID();
+const activities = [
+  [-30, "Rastra"],
+  [0, "Siembra"],
+  [20, "Atomizo 1"],
+].map(([day, name], i) => ({
+  id: crypto.randomUUID(),
+  name,
+  day,
+  phase: day <= 0 ? "preparacion" : "vegetativo",
+  description: "",
+  kind: "dias_siembra",
+  before: 0,
+  after: 0,
+  inputs:
+    i === 2
+      ? [{ productId, dose: 200, unit: "cc/ha", basis: "superficie" }]
+      : [],
+}));
+const save = {
+  type: "savePlan",
+  clientId: planId,
+  sourceId: null,
+  familyId: planId,
+  name: "Plan Pablo Test",
+  activities,
+};
+assert.equal((await call(save)).version, 1);
+assert.equal((await call(save)).version, 1);
+const lotId = crypto.randomUUID();
+const dates = ["2026-04-24", "2026-05-24", "2026-06-13"];
+const snapshot = activities.map((a, i) => ({
+  ...a,
+  id: crypto.randomUUID(),
+  date: dates[i],
+  originalDate: dates[i],
+  quantities:
+    i === 2 ? [{ productId, value: 60, unit: "cc", basis: "superficie" }] : [],
+}));
+await call({
+  type: "createLot",
+  clientId: lotId,
+  name: "Lote Test",
+  areaHa: 0.3,
+  plantingDate: "2026-05-24",
+  variety: "Valencia",
+  planId,
+  lotSnapshot: { activities: snapshot },
+});
+const executionId = crypto.randomUUID();
+const execute = {
+  type: "execute",
+  clientId: crypto.randomUUID(),
+  lotId,
+  activityId: snapshot[2].id,
+  execution: {
+    id: executionId,
+    date: "2026-06-15",
+    outcome: "completa",
+    note: "",
+    inputs: [],
+  },
+};
+await call(execute);
+await call(execute);
+assert.equal(
+  (await db.query("select count(*)::int n from actividades_ejecutadas")).rows[0]
+    .n,
+  1,
+);
+await call({
+  type: "details",
+  clientId: crypto.randomUUID(),
+  lotId,
+  activityId: snapshot[2].id,
+  execution: {
+    ...execute.execution,
+    note: "Real",
+    inputs: [{ productId, amount: 60, unit: "cc", applied: true }],
+  },
+});
+assert.equal(
+  (
+    await db.query(
+      "select fecha_programada::text d from actividades_planificadas where id=$1",
+      [snapshot[2].id],
+    )
+  ).rows[0].d,
+  "2026-06-13",
+);
+await call({
+  type: "extra",
+  clientId: crypto.randomUUID(),
+  lotId,
+  activity: { ...activities[2], name: "Aplicación correctiva" },
+  execution: {
+    id: crypto.randomUUID(),
+    date: "2026-06-16",
+    outcome: "completa",
+    note: "",
+    inputs: [],
+  },
+});
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from actividades_base where programa_id=$1",
+      [planId],
+    )
+  ).rows[0].n,
+  3,
+);
+await call({
+  ...save,
+  clientId: crypto.randomUUID(),
+  sourceId: planId,
+  activities: activities.map((a) => ({ ...a, day: a.day + 2 })),
+});
+assert.equal(
+  (await db.query("select programa_id from lotes where id=$1", [lotId])).rows[0]
+    .programa_id,
+  planId,
+);
+assert.equal(
+  (await db.query("select count(*)::int n from costos")).rows[0].n,
+  0,
+);
+// Cambio de D0 futuro: mueve solo lo no ejecutado y conserva el origen.
+const shift = (date, days) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const future = shift(new Date().toISOString().slice(0, 10), 90),
+  futureLot = crypto.randomUUID();
+const futureSnapshot = activities.map((a) => ({
+  ...a,
+  id: crypto.randomUUID(),
+  date: shift(future, a.day),
+  originalDate: shift(future, a.day),
+  quantities: [],
+}));
+await call({
+  type: "createLot",
+  clientId: futureLot,
+  name: "Futuro",
+  areaHa: 0.3,
+  plantingDate: future,
+  variety: "Valencia",
+  planId,
+  lotSnapshot: { activities: futureSnapshot },
+});
+await call({
+  type: "execute",
+  clientId: crypto.randomUUID(),
+  lotId: futureLot,
+  activityId: futureSnapshot[0].id,
+  execution: {
+    id: crypto.randomUUID(),
+    date: shift(future, -30),
+    outcome: "completa",
+    note: "",
+    inputs: [],
+  },
+});
+await call({
+  type: "plantingDate",
+  clientId: crypto.randomUUID(),
+  lotId: futureLot,
+  expectedDate: future,
+  date: shift(future, 3),
+});
+const futureRows = (
+  await db.query(
+    "select id,fecha_programada::text date,fecha_objetivo_original::text original from actividades_planificadas where lote_id=$1",
+    [futureLot],
+  )
+).rows;
+assert.equal(
+  futureRows.find((a) => a.id === futureSnapshot[0].id).date,
+  shift(future, -30),
+);
+assert.equal(
+  futureRows.find((a) => a.id === futureSnapshot[2].id).date,
+  shift(future, 23),
+);
+assert.equal(
+  futureRows.find((a) => a.id === futureSnapshot[2].id).original,
+  shift(future, 20),
+);
+assert.equal(
+  (await db.query("select count(*)::int n from reprogramaciones")).rows[0].n,
+  2,
+);
+// El dinero histórico persiste, pero no se genera dinero en el flujo nuevo.
+await db.query(
+  "insert into costos(organizacion_id,lote_id,descripcion,categoria,monto,fecha_gasto,estado) values($1,$2,'Histórico','otro',100,current_date,'real')",
+  [org, lotId],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  operator,
+]);
+await assert.rejects(
+  call({ ...save, clientId: crypto.randomUUID() }),
+  /propietario/,
+);
+await assert.rejects(
+  db.query("select operar_campo($1,$2)", [foreign, JSON.stringify(execute)]),
+  /Acceso/,
+);
+await db.exec("set role authenticated");
+assert.equal(
+  (await db.query("select count(*)::int n from costos")).rows[0].n,
+  0,
+);
+assert.equal(
+  (await db.query("select count(*)::int n from lotes")).rows[0].n,
+  2,
+);
+await db.exec("reset role");
+await db.query(
+  "update miembros_organizacion set activo=false where usuario_id=$1",
+  [operator],
+);
+await assert.rejects(
+  call({ ...execute, clientId: crypto.randomUUID() }),
+  /Acceso/,
+);
+// Migración multiusuario sobre historia realista ya creada. No se reconstruye nada.
+// Fotografías completas, no sólo conteos: incluye historial, costos y relaciones.
+async function agriculturalSnapshot() {
+  const tables = (
+    await db.query(`select tablename from pg_tables where schemaname='public'
+    and tablename not in ('organizaciones','miembros_organizacion','perfiles','invitaciones_finca') order by tablename`)
+  ).rows;
+  const result = {};
+  for (const { tablename } of tables) {
+    const quoted = '"' + tablename.replaceAll('"', '""') + '"';
+    result[tablename] = (
+      await db.query(
+        `select coalesce(jsonb_agg(to_jsonb(t) order by t.id),'[]'::jsonb) data from public.${quoted} t`,
+      )
+    ).rows[0].data;
+  }
+  return result;
+}
+const historicalRows = await agriculturalSnapshot();
+const before = (
+  await db.query(
+    "select (select count(*) from lotes)::int lots,(select count(*) from programas_base)::int plans,(select count(*) from productos)::int products,(select count(*) from actividades_ejecutadas)::int executions,(select count(*) from actividades_planificadas where origen<>'programa_base')::int extras",
+  )
+).rows[0];
+await db.query(
+  "update auth.users set email=case when id=$1 then 'a@example.test' else 'b@example.test' end,email_confirmed_at=now()",
+  [owner],
+);
+await db.query(
+  "update miembros_organizacion set activo=true where usuario_id=$1",
+  [operator],
+);
+const migration = readFileSync(
+  "supabase/migrations/0004_multi_tenant_auth.sql",
+  "utf8",
+);
+assert.doesNotMatch(migration, /pg_get_functiondef\s*\(/i);
+assert.match(
+  migration,
+  /create or replace function public\.operar_campo\(org uuid, command jsonb\)/i,
+);
+// Simula una definición remota con formato distinto al literal de 0003.
+const originalDefinition = (
+  await db.query(
+    "select pg_get_functiondef('public.operar_campo(uuid,jsonb)'::regprocedure) definition",
+  )
+).rows[0].definition;
+const differentlyFormatted = originalDefinition.replace(
+  "if action in (",
+  "if action   in (",
+);
+assert.notEqual(differentlyFormatted, originalDefinition);
+await db.exec(differentlyFormatted);
+const permissionBefore = (
+  await db.query(
+    "select has_table_privilege('authenticated','public.lotes','INSERT') allowed",
+  )
+).rows[0].allowed;
+// Error deliberado AL FINAL: BEGIN/COMMIT debe deshacer incluso los cambios de funciones y permisos.
+await assert.rejects(
+  db.exec(migration.replace("notify pgrst,'reload schema';", "select 1/0;")),
+  /division by zero/,
+);
+await db.exec("rollback");
+assert.equal(
+  (await db.query("select to_regclass('public.perfiles') name")).rows[0].name,
+  null,
+);
+assert.equal(
+  (
+    await db.query(
+      "select has_table_privilege('authenticated','public.lotes','INSERT') allowed",
+    )
+  ).rows[0].allowed,
+  permissionBefore,
+);
+assert.equal(
+  (
+    await db.query(
+      "select pg_get_functiondef('public.operar_campo(uuid,jsonb)'::regprocedure) definition",
+    )
+  ).rows[0].definition,
+  differentlyFormatted,
+);
+assert.deepEqual(await agriculturalSnapshot(), historicalRows);
+console.log(
+  "SQL SAFETY OK: estado posterior a 0003; fallo deliberado produce rollback íntegro de DDL, permisos, función y datos.",
+);
+// Restaurar la definición ORIGINAL: la primera aplicación exitosa parte exactamente de 0003 + historia de prueba.
+await db.exec(originalDefinition);
+await db.exec(migration);
+assert.deepEqual(await agriculturalSnapshot(), historicalRows);
+const installedDefinition = (
+  await db.query(
+    "select pg_get_functiondef('public.operar_campo(uuid,jsonb)'::regprocedure) definition",
+  )
+).rows[0].definition;
+assert.doesNotMatch(installedDefinition, /public\.es_propietario\(org\)/);
+// Garantiza que copiar la definición no cambió el motor fuera de los dos permisos solicitados.
+let expectedDefinition = originalDefinition;
+for (const guard of [
+  "if action in ('savePlan','createLot','plantingDate') and not public.es_propietario(org) then raise exception 'Acción del propietario'; end if;",
+  "if exists(select 1 from productos where id=product_id) and not public.es_propietario(org) then raise exception 'Acción del propietario'; end if;",
+]) {
+  assert.equal(expectedDefinition.split(guard).length, 2);
+  expectedDefinition = expectedDefinition.replace(guard, "");
+}
+const normalizeSQL = (value) =>
+  value
+    .replace(/--[^\r\n]*/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+assert.equal(
+  normalizeSQL(installedDefinition),
+  normalizeSQL(expectedDefinition),
+);
+console.log(
+  "SQL BASELINE OK: aplicación completa desde la definición exacta de 0003; filas históricas sin cambios.",
+);
+// También cubrir una función remota de formato distinto, sin confiar en coincidencias literales.
+await db.exec(differentlyFormatted);
+await db.exec(migration);
+assert.doesNotMatch(
+  (
+    await db.query(
+      "select pg_get_functiondef('public.operar_campo(uuid,jsonb)'::regprocedure) definition",
+    )
+  ).rows[0].definition,
+  /public\.es_propietario\(org\)/,
+);
+await db.exec(migration);
+assert.deepEqual(await agriculturalSnapshot(), historicalRows);
+console.log(
+  "SQL MIGRATION OK: definición explícita reemplaza incluso un formato remoto diferente; reaplicación segura; todas las filas agrícolas idénticas.",
+);
+assert.deepEqual(
+  (
+    await db.query(
+      "select (select count(*) from lotes)::int lots,(select count(*) from programas_base)::int plans,(select count(*) from productos)::int products,(select count(*) from actividades_ejecutadas)::int executions,(select count(*) from actividades_planificadas where origen<>'programa_base')::int extras",
+    )
+  ).rows[0],
+  before,
+);
+assert.equal(
+  (await db.query("select creada_por from organizaciones where id=$1", [org]))
+    .rows[0].creada_por,
+  owner,
+);
+const outsider = crypto.randomUUID(),
+  farmC = crypto.randomUUID(),
+  newUser = crypto.randomUUID();
+await db.query(
+  "insert into auth.users(id,email,email_confirmed_at) values($1,'c@example.test',now()),($2,'new@example.test',now())",
+  [outsider, newUser],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  outsider,
+]);
+await db.exec("set role authenticated");
+assert.equal(
+  (await db.query("select crear_finca($1,'Otra Finca') id", [farmC])).rows[0]
+    .id,
+  farmC,
+);
+assert.equal(
+  (await db.query("select crear_finca($1,'Otra Finca') id", [farmC])).rows[0]
+    .id,
+  farmC,
+);
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from miembros_organizacion where organizacion_id=$1",
+      [farmC],
+    )
+  ).rows[0].n,
+  1,
+);
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from lotes where organizacion_id=$1",
+      [org],
+    )
+  ).rows[0].n,
+  0,
+);
+await assert.rejects(
+  db.query("select operar_campo($1,$2)", [
+    org,
+    JSON.stringify({ ...save, clientId: crypto.randomUUID() }),
+  ]),
+  /Acceso/,
+);
+await assert.rejects(
+  db.query("select operar_campo($1,$2)", [
+    org,
+    JSON.stringify({ ...execute, clientId: crypto.randomUUID() }),
+  ]),
+  /Acceso/,
+);
+await assert.rejects(
+  db.query(
+    "insert into lotes(organizacion_id,codigo,nombre,area_m2,fecha_siembra) values($1,'x','x',100,current_date)",
+    [org],
+  ),
+  /permission denied/,
+);
+await assert.rejects(
+  db.query(
+    "update programas_base set nombre='Ataque' where organizacion_id=$1",
+    [org],
+  ),
+  /permission denied/,
+);
+await assert.rejects(db.query("select lista_miembros($1)", [org]), /Acceso/);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  operator,
+]);
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from lotes where organizacion_id=$1",
+      [org],
+    )
+  ).rows[0].n,
+  2,
+);
+assert.equal(
+  (
+    await db.query("select count(*)::int n from organizaciones where id=$1", [
+      farmC,
+    ])
+  ).rows[0].n,
+  0,
+);
+await call({ ...save, clientId: crypto.randomUUID(), name: "Plan de miembro" });
+await call({
+  type: "product",
+  clientId: crypto.randomUUID(),
+  product: {
+    id: productId,
+    name: "Mirador 25 SC",
+    category: "Fungicida",
+    unit: "cc",
+    ingredient: "Azoxystrobin",
+    active: true,
+  },
+});
+await assert.rejects(
+  db.query("select administrar_finca($1,'remove',$2)", [org, owner]),
+  /Acceso/,
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await assert.rejects(
+  db.query("select administrar_finca($1,'remove',$2)", [org, owner]),
+  /Último/,
+);
+const invite = (
+  await db.query("select preparar_invitacion($1,'NEW@EXAMPLE.TEST') result", [
+    org,
+  ])
+).rows[0].result;
+const duplicate = (
+  await db.query("select preparar_invitacion($1,'new@example.test') result", [
+    org,
+  ])
+).rows[0].result;
+assert.equal(invite.id, duplicate.id);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  outsider,
+]);
+await assert.rejects(
+  db.query("select aceptar_invitacion($1)", [invite.id]),
+  /Invitación/,
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  newUser,
+]);
+assert.equal(
+  (await db.query("select count(*)::int n from mis_invitaciones()")).rows[0].n,
+  1,
+);
+assert.equal(
+  (await db.query("select aceptar_invitacion($1) org", [invite.id])).rows[0]
+    .org,
+  org,
+);
+assert.equal(
+  (await db.query("select aceptar_invitacion($1) org", [invite.id])).rows[0]
+    .org,
+  org,
+);
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+      [org, newUser],
+    )
+  ).rows[0].n,
+  1,
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await db.query("select administrar_finca($1,'remove',$2)", [org, newUser]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  newUser,
+]);
+await assert.rejects(
+  db.query("select aceptar_invitacion($1)", [invite.id]),
+  /Acceso retirado/,
+);
+await assert.rejects(
+  call({ ...execute, clientId: crypto.randomUUID() }),
+  /Acceso/,
+);
+await db.exec("reset role");
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await db.exec("set role authenticated");
+const waiting = (
+  await db.query(
+    "select preparar_invitacion($1,'waiting@example.test') result",
+    [org],
+  )
+).rows[0].result;
+assert.equal(waiting.existing, false);
+const waitingUser = crypto.randomUUID();
+await db.exec("reset role");
+await db.query(
+  "insert into auth.users(id,email,email_confirmed_at) values($1,'waiting@example.test',now())",
+  [waitingUser],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  waitingUser,
+]);
+await db.exec("set role authenticated");
+assert.equal(
+  (await db.query("select aceptar_invitacion($1) org", [waiting.id])).rows[0]
+    .org,
+  org,
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+const cancelled = (
+  await db.query("select preparar_invitacion($1,'new@example.test') result", [
+    org,
+  ])
+).rows[0].result;
+await db.query("select administrar_finca($1,'cancel',$2)", [org, cancelled.id]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  newUser,
+]);
+await assert.rejects(
+  db.query("select aceptar_invitacion($1)", [cancelled.id]),
+  /Invitación/,
+);
+await db.exec("reset role");
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+const expired = (
+  await db.query("select preparar_invitacion($1,'new@example.test') result", [
+    org,
+  ])
+).rows[0].result;
+await db.query(
+  "update invitaciones_finca set expira_en=now()-interval '1 minute' where id=$1",
+  [expired.id],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  newUser,
+]);
+await db.exec("set role authenticated");
+await assert.rejects(
+  db.query("select aceptar_invitacion($1)", [expired.id]),
+  /vencida/,
+);
+await db.exec("reset role");
+// Regresión: propietario retirado + reinvitación normal NO recupera privilegios administrativos.
+const formerOwner = crypto.randomUUID();
+await db.query(
+  "insert into auth.users(id,email,email_confirmed_at) values($1,'former-owner@example.test',now())",
+  [formerOwner],
+);
+await db.query(
+  `insert into miembros_organizacion(organizacion_id,usuario_id,rol,invitado_por,aceptado_en,actualizado_en)
+ values($1,$2,'propietario',$3,'2000-01-01','2000-01-01')`,
+  [org, formerOwner, outsider],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await db.exec("set role authenticated");
+assert.equal(
+  (
+    await db.query(
+      "select count(*)::int n from miembros_organizacion where organizacion_id=$1 and activo and rol='propietario'",
+      [org],
+    )
+  ).rows[0].n,
+  2,
+);
+await db.query("select administrar_finca($1,'remove',$2)", [org, formerOwner]);
+await db.exec("reset role");
+await db.query(
+  "update miembros_organizacion set eliminado_en=now() where organizacion_id=$1 and usuario_id=$2",
+  [org, formerOwner],
+);
+const retired = (
+  await db.query(
+    "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+    [org, formerOwner],
+  )
+).rows[0];
+assert.equal(retired.rol, "propietario");
+assert.equal(retired.activo, false);
+await db.exec("set role authenticated");
+const reinvite = (
+  await db.query(
+    "select preparar_invitacion($1,'former-owner@example.test') result",
+    [org],
+  )
+).rows[0].result;
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  formerOwner,
+]);
+await db.query("select aceptar_invitacion($1)", [reinvite.id]);
+const reactivated = (
+  await db.query(
+    "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+    [org, formerOwner],
+  )
+).rows[0];
+assert.equal(reactivated.rol, "operador");
+assert.equal(reactivated.activo, true);
+assert.equal(reactivated.eliminado_en, null);
+assert.equal(reactivated.id, retired.id);
+assert.deepEqual(reactivated.creado_en, retired.creado_en);
+assert.equal(reactivated.invitado_por, owner);
+assert.notDeepEqual(reactivated.aceptado_en, retired.aceptado_en);
+assert.notDeepEqual(reactivated.actualizado_en, retired.actualizado_en);
+await db.query("select aceptar_invitacion($1)", [reinvite.id]);
+assert.deepEqual(
+  (
+    await db.query(
+      "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+      [org, formerOwner],
+    )
+  ).rows[0],
+  reactivated,
+);
+await assert.rejects(
+  db.query("select administrar_finca($1,'rename','No autorizado')", [org]),
+  /Acceso/,
+);
+console.log(
+  "SQL INVITATION OK: dos propietarios → retiro → reinvitación → operador; identidad/creación conservadas, auditoría renovada y reintento idempotente.",
+);
+// Intercalación de carrera: al preparar estaba retirado; antes de aceptar otra transacción ya lo activó como propietario.
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+await db.query("select administrar_finca($1,'remove',$2)", [org, formerOwner]);
+const racingInvite = (
+  await db.query(
+    "select preparar_invitacion($1,'former-owner@example.test') result",
+    [org],
+  )
+).rows[0].result;
+await db.exec("reset role");
+await db.query(
+  "update miembros_organizacion set activo=true,rol='propietario',aceptado_en='2001-01-01',actualizado_en='2001-01-01',invitado_por=$3 where organizacion_id=$1 and usuario_id=$2",
+  [org, formerOwner, outsider],
+);
+const activeOwner = (
+  await db.query(
+    "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+    [org, formerOwner],
+  )
+).rows[0];
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+  formerOwner,
+]);
+await db.exec("set role authenticated");
+await db.query("select aceptar_invitacion($1)", [racingInvite.id]);
+assert.deepEqual(
+  (
+    await db.query(
+      "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+      [org, formerOwner],
+    )
+  ).rows[0],
+  activeOwner,
+);
+await db.query("select aceptar_invitacion($1)", [racingInvite.id]);
+assert.deepEqual(
+  (
+    await db.query(
+      "select * from miembros_organizacion where organizacion_id=$1 and usuario_id=$2",
+      [org, formerOwner],
+    )
+  ).rows[0],
+  activeOwner,
+);
+await db.exec("reset role");
+assert.equal(
+  (
+    await db.query("select estado from invitaciones_finca where id=$1", [
+      racingInvite.id,
+    ])
+  ).rows[0].estado,
+  "accepted",
+);
+console.log(
+  "SQL RACE OK: propietario ya activo conserva rol y toda su auditoría; invitación aceptada e idempotente. Intercalación determinista, no dos conexiones concurrentes.",
+);
+await db.close();
+console.log(
+  "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",
+);

@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { ShellFrame } from "@/components/shell-frame";
-import { QueueSync } from "@/components/queue-sync";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,7 +17,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="es">
       <body>
         <ServiceWorkerRegistration />
-        <QueueSync />
         <ShellFrame>{children}</ShellFrame>
       </body>
     </html>
