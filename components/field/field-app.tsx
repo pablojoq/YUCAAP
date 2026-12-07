@@ -1831,6 +1831,7 @@ function ExecutionSheet({
               >
                 No se hizo todavía
               </button>
+              {workspace.owner && (
               <button
                 className="text-button"
                 disabled={busy || reason.trim().length < 2}
@@ -1857,6 +1858,7 @@ function ExecutionSheet({
               >
                 Marcar como no requerida
               </button>
+              )}
             </div>
           )}
           {a.inputs.length > 0 && (

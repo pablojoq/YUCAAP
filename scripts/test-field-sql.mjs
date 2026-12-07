@@ -794,6 +794,176 @@ assert.equal(
 console.log(
   "SQL RACE OK: propietario ya activo conserva rol y toda su auditoría; invitación aceptada e idempotente. Intercalación determinista, no dos conexiones concurrentes.",
 );
+// 0005: roles del piloto (D3) y privacidad de costos (D1). Finca D independiente.
+await db.exec("reset role");
+const migration5 = readFileSync(
+  "supabase/migrations/0005_pilot_roles_cost_privacy.sql",
+  "utf8",
+);
+await db.exec(migration5);
+await db.exec(migration5);
+const farmD = crypto.randomUUID(),
+  adminD = crypto.randomUUID(),
+  memberD = crypto.randomUUID();
+await db.query(
+  "insert into auth.users(id,email,email_confirmed_at) values($1,'admin-d@example.test',now()),($2,'member-d@example.test',now())",
+  [adminD, memberD],
+);
+await db.query(
+  "insert into organizaciones(id,nombre,creada_por) values($1,'Finca D',$2)",
+  [farmD, adminD],
+);
+await db.query(
+  "insert into miembros_organizacion(organizacion_id,usuario_id,rol,aceptado_en) values($1,$2,'propietario',now()),($1,$3,'operador',now())",
+  [farmD, adminD, memberD],
+);
+const callD = async (actor, command) => {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+    actor,
+  ]);
+  return (
+    await db.query("select operar_campo($1,$2::jsonb) as result", [
+      farmD,
+      JSON.stringify(command),
+    ])
+  ).rows[0].result;
+};
+await db.exec("set role authenticated");
+const planD = crypto.randomUUID(),
+  lotD = crypto.randomUUID(),
+  productD = crypto.randomUUID();
+const activitiesD = activities.map((a) => ({
+  ...a,
+  id: crypto.randomUUID(),
+  inputs: [],
+}));
+const saveD = {
+  type: "savePlan",
+  clientId: planD,
+  sourceId: null,
+  familyId: planD,
+  name: "Plan D",
+  activities: activitiesD,
+};
+await assert.rejects(callD(memberD, saveD), /Acción del propietario/);
+assert.equal((await callD(adminD, saveD)).version, 1);
+const snapshotD = activitiesD.map((a, i) => ({
+  ...a,
+  id: crypto.randomUUID(),
+  date: dates[i],
+  originalDate: dates[i],
+  quantities: [],
+}));
+const lotCommandD = {
+  type: "createLot",
+  clientId: lotD,
+  name: "Lote D",
+  areaHa: 0.3,
+  plantingDate: "2026-05-24",
+  variety: "Valencia",
+  planId: planD,
+  lotSnapshot: { activities: snapshotD },
+};
+await assert.rejects(
+  callD(memberD, { ...lotCommandD, clientId: crypto.randomUUID() }),
+  /Acción del propietario/,
+);
+await callD(adminD, lotCommandD);
+await assert.rejects(
+  callD(memberD, {
+    type: "decision",
+    clientId: crypto.randomUUID(),
+    lotId: lotD,
+    activityId: snapshotD[1].id,
+    reason: "Monitoreo sin plaga",
+  }),
+  /Acción del propietario/,
+);
+// El miembro sí registra labores, productos nuevos y actividades adicionales.
+await callD(memberD, {
+  type: "execute",
+  clientId: crypto.randomUUID(),
+  lotId: lotD,
+  activityId: snapshotD[2].id,
+  execution: {
+    id: crypto.randomUUID(),
+    date: "2026-06-15",
+    outcome: "completa",
+    note: "",
+    inputs: [],
+  },
+});
+const productCommandD = {
+  type: "product",
+  clientId: crypto.randomUUID(),
+  product: {
+    id: productD,
+    name: "Producto de campo D",
+    ingredient: "Por confirmar",
+    category: "Insumo",
+    unit: "cc",
+    dose: 100,
+    doseUnit: "cc/ha",
+    active: true,
+  },
+};
+await callD(memberD, productCommandD);
+await assert.rejects(
+  callD(memberD, {
+    ...productCommandD,
+    clientId: crypto.randomUUID(),
+    product: { ...productCommandD.product, dose: 200 },
+  }),
+  /Acción del propietario/,
+);
+await callD(adminD, {
+  ...productCommandD,
+  clientId: crypto.randomUUID(),
+  product: { ...productCommandD.product, dose: 200 },
+});
+// Costos: ningún rol de la aplicación lee columnas financieras por la API.
+for (const actor of [memberD, adminD]) {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+    actor,
+  ]);
+  for (const query of [
+    "select costo_calculado from ejecucion_productos limit 1",
+    "select precio_id from ejecucion_productos limit 1",
+    "select costo_planificado from actividades_planificadas limit 1",
+    "select precio_referencia from productos limit 1",
+    "select * from ejecucion_productos limit 1",
+    "select monto from costos limit 1",
+    "select precio_total from precios_producto limit 1",
+  ])
+    await assert.rejects(db.query(query), /permission denied/, query);
+}
+// Las columnas que pide lib/field/repository.ts siguen disponibles.
+const repository = readFileSync("lib/field/repository.ts", "utf8");
+const columnList = (name) =>
+  [
+    ...repository
+      .match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\]`))[1]
+      .matchAll(/"([a-z_]+)"/g),
+  ].map((m) => m[1]);
+const plannedColumns = columnList("PLANNED_COLUMNS");
+const productColumns = columnList("EXECUTION_PRODUCT_COLUMNS");
+assert.ok(plannedColumns.length > 10 && productColumns.length > 5);
+assert.equal(
+  (
+    await db.query(
+      `select ${plannedColumns.join(",")} from actividades_planificadas where lote_id=$1`,
+      [lotD],
+    )
+  ).rows.length,
+  3,
+);
+await db.query(
+  `select ${productColumns.join(",")} from ejecucion_productos limit 1`,
+);
+await db.exec("reset role");
+console.log(
+  "SQL 0005 OK: repetible; miembro registra labores, productos nuevos y adicionales; sólo el administrador planifica, crea lotes, decide «no requerida» y edita productos; ninguna lectura de costos por la API; columnas del repositorio disponibles.",
+);
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

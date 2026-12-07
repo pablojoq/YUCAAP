@@ -51,6 +51,19 @@ function activity(row: Row): PlanActivity {
     inputs: config?.inputs ?? recipes,
   };
 }
+// 0005 retira a la aplicación la lectura de columnas de costo y precio; por eso
+// estas relaciones se piden con columnas explícitas en lugar de `*`.
+const PLANNED_COLUMNS = [
+  "id", "organizacion_id", "lote_id", "actividad_base_id", "codigo", "nombre",
+  "categoria", "etapa", "tipo_momento", "valor_momento", "fecha_objetivo_original",
+  "ventana_min_dias", "ventana_max_dias", "fecha_programada", "tipo_disparador",
+  "condicion_texto", "depende_de", "obligatoria", "volumen_solucion_l", "decision",
+  "decision_motivo", "origen", "configuracion_campo", "eliminado_en", "creado_en",
+].join(",");
+const EXECUTION_PRODUCT_COLUMNS = [
+  "id", "ejecucion_id", "producto_id", "producto_planificado_id", "aplicado",
+  "motivo_no_aplicado", "motivo_sustitucion", "cantidad", "unidad", "eliminado_en",
+].join(",");
 export const loadWorkspace = cache(async (): Promise<Workspace> => {
   if (
     process.env.YUCA_DEMO_MODE === "1" ||
@@ -71,7 +84,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     db
       .from("lotes")
       .select(
-        "*,actividades_planificadas(*,planificada_productos(*),actividades_ejecutadas(*,ejecucion_productos(*)))",
+        `*,actividades_planificadas(${PLANNED_COLUMNS},planificada_productos(*),actividades_ejecutadas(*,ejecucion_productos(${EXECUTION_PRODUCT_COLUMNS})))`,
       )
       .eq("organizacion_id", org)
       .is("eliminado_en", null)
@@ -104,7 +117,8 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
   return {
     actorId: user.id,
     organizationId: org,
-    owner: true,
+    // D3: sólo el administrador planifica. La base de datos lo vuelve a validar.
+    owner: member.rol === "propietario",
     demo: false,
     plans: adaptedPlans,
     products: rows(products.data).map((p) => ({

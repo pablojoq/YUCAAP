@@ -258,6 +258,49 @@ describe("calculadora de estañones", () => {
       two: 1,
     });
   });
+  it("D3: el miembro registra labores pero no planifica", () => {
+    const state = { ...workspace(), owner: false };
+    const lot = assignPlan(plan, {
+      name: "Lote",
+      variety: "Valencia",
+      areaHa: 0.3,
+      plantingDate: "2026-05-24",
+    });
+    state.lots.push(lot);
+    const executed = applyCommand(state, {
+      type: "execute",
+      clientId: crypto.randomUUID(),
+      lotId: lot.id,
+      activityId: lot.activities[2].id,
+      execution: {
+        id: crypto.randomUUID(),
+        date: "2026-06-15",
+        outcome: "completa",
+        note: "",
+        inputs: [],
+      },
+    });
+    expect(executed.lots[0].activities[2].executions).toHaveLength(1);
+    expect(() =>
+      applyCommand(state, {
+        type: "decision",
+        clientId: crypto.randomUUID(),
+        lotId: lot.id,
+        activityId: lot.activities[1].id,
+        reason: "Monitoreo sin plaga",
+      }),
+    ).toThrow("administrador");
+    expect(() =>
+      applyCommand(state, {
+        type: "savePlan",
+        clientId: crypto.randomUUID(),
+        sourceId: null,
+        familyId: crypto.randomUUID(),
+        name: "Otro plan",
+        activities: plan.activities,
+      }),
+    ).toThrow("administrador");
+  });
   it("no mezcla unidades ni convierte g/planta a tanque", () => {
     expect(tankDoses(12, "g/planta")).toBeNull();
     expect(tankDoses(NaN, "L/ha")).toBeNull();

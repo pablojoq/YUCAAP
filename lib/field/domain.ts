@@ -339,10 +339,21 @@ export const commandSchema = z.discriminatedUnion("type", [
 export type Command = z.infer<typeof commandSchema>;
 
 // El adaptador de demostración ejecuta exactamente las mismas decisiones de dominio.
+// D3 (plan de desarrollo): espejo de la regla de operar_campo en 0005.
+const OWNER_COMMANDS = ["savePlan", "createLot", "plantingDate", "decision"];
+export function isOwnerCommand(workspace: Workspace, command: Command) {
+  if (OWNER_COMMANDS.includes(command.type)) return true;
+  return (
+    command.type === "product" &&
+    workspace.products.some((p) => p.id === command.product.id)
+  );
+}
 export function applyCommand(
   workspace: Workspace,
   command: Command,
 ): Workspace {
+  if (!workspace.owner && isOwnerCommand(workspace, command))
+    throw new Error("Sólo el administrador de la finca puede hacer este cambio.");
   const state = structuredClone(workspace);
   if (command.type === "savePlan") {
     const previous = state.plans.find((p) => p.id === command.sourceId);

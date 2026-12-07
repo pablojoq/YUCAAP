@@ -2,7 +2,7 @@
 
 | Variable | Valor |
 |---|---|
-| Fecha | 7 de diciembre de 2026 |
+| Fecha | 7 de diciembre de 2026 (actualizado con decisiones D1–D4) |
 | Punto de partida | Rama `claude/spec-v2-agricultural-app-5c70iw` (trabajo del escritorio, 2–6 nov) |
 | Referencia | Especificación funcional v2.0 |
 | Pregunta del piloto | ¿Registra Andrey las labores el mismo día, sin que Pablo persiga la información? |
@@ -38,28 +38,46 @@
   `new-lot-form`, rutas `/lotes/*`, `/panel`, `/costos`).
 - `estado_actividad` y el dominio nuevo no distinguen «No registrada» (>14 días).
 
-## 2. Decisiones que necesito de Pablo antes de la fase 1
+## 2. Decisiones (tomadas el 7 dic 2026)
 
-| # | Decisión | Mi recomendación | Por qué |
-|---|---|---|---|
-| D1 | ¿Costos fuera para siempre o temporal? | **Temporal.** Fuera del piloto; volver con captura mínima antes de la cosecha | Sin costos no hay O6, O7 ni costo por kilo. La cosecha es ~marzo 2027 |
-| D2 | ¿Registro público abierto? | **Cerrarlo en Supabase** («Allow new users to sign up» = off) hasta que haya un tercero | Spec §3.3; reduce superficie de ataque. El código de registro se conserva |
-| D3 | ¿Todos los miembros editan planes? | **Solo el administrador edita planes**; el miembro registra | Spec §3.1. Evita que el plan cambie sin rastro durante el piloto |
-| D4 | ¿Aplicar la revisión local de 0004 en producción? | **Sí**, con respaldo previo y conteos antes/después | Corrige reinvitación y la definición frágil de `operar_campo` |
+| # | Decisión | Resultado |
+|---|---|---|
+| D1 | Costos | **Fuera sólo durante el piloto.** Vuelven con captura mínima antes de la cosecha |
+| D2 | Registro público | **Cerrado.** Sólo por invitación. Código conservado tras `NEXT_PUBLIC_SIGNUP_ENABLED` |
+| D3 | Editar planes | **Sólo el administrador** planifica, crea lotes, mueve la siembra, marca «no requerida» y edita productos. El miembro registra labores, detalles, actividades adicionales y productos nuevos. *Cambia lo acordado en noviembre (todos iguales).* |
+| D4 | 0004 revisada en producción | **Sí.** Según el historial con Codex ya se ejecutó con «Success»; confirmar con la consulta de la fase 0 |
 
 ## 3. Fases
 
-### Fase 0 — Asegurar (7–13 dic)
+### Fase 0 — Asegurar y publicar (7–16 dic)
 
-- [ ] Pablo revisa la rama y la fusiona a `main`. En el escritorio: `git fetch` y cambiar a
-      `main` actualizado. **No volver a trabajar sin commit.**
-- [ ] Confirmar que la clave de servicio de Supabase fue rotada y `.env.local` actualizado.
-- [ ] Respaldo de producción → aplicar 0004 revisada (D4) → comparar conteos.
-- [ ] Renumerar la segunda `0002` (`0002b_simple_field_capture.sql`) y documentar el orden.
-- [ ] Restringir lectura de columnas de costo a administradores (grants por columna o vista).
+Hecho en la rama (`0005_pilot_roles_cost_privacy.sql` + código):
+- [x] D1: ningún usuario de la app lee columnas de costo/precio por la API (privilegios por columna).
+- [x] D3: reglas de administrador en `operar_campo`, en el dominio y en la interfaz.
+- [x] D2: enlace «Crear cuenta» oculto y `/auth/registro` muestra «sólo por invitación».
+- [x] Exportación plan vs real usaba una fecha fija (27 jul 2026); ahora usa la fecha actual.
+- [x] Pruebas: 62 unitarias, prueba SQL ampliada con la finca D (roles y costos).
 
-**Criterio de salida:** `main` contiene todo; producción con 0004 revisada; costos no
-legibles por un miembro (probado con consulta directa como miembro).
+Pendiente, lo hace Pablo:
+- [ ] Rotar la clave de servicio de Supabase (estuvo en Drive con enlace público).
+- [ ] Confirmar 0004 revisada: en SQL Editor,
+      `select prosrc like '%where not membresia.activo%' from pg_proc where proname='aceptar_invitacion';`
+      → `true` = aplicada. Si da `false`, ejecutar `0004` completo.
+- [ ] Respaldo → ejecutar `0005` completo en SQL Editor → `Success`.
+- [ ] Supabase → Authentication → desactivar «Allow new users to sign up» (D2 real; la interfaz sola no basta).
+- [ ] Fusionar la rama a `main`.
+- [ ] **Publicar en Vercel desde GitHub** (adelantado desde la fase 2). Quita la necesidad de
+      instalar Node en la computadora de UF, da HTTPS para el teléfono y permite probar los
+      correos reales. Variables: las de `.env.example`, con la clave de servicio **nueva**.
+- [ ] Supabase → URL Configuration: Site URL y Redirect URLs con el dominio de Vercel.
+- [ ] Prueba real de recuperación de contraseña con el correo de Pablo.
+
+Nota: la segunda migración `0002` no se renumera (los archivos se aplican a mano en el
+SQL Editor y ya se aplicaron). Orden: 0001 → 0002_repair_api_grants → 0002_simple_field_capture
+→ 0003 → 0004 → 0005.
+
+**Criterio de salida:** app publicada en HTTPS con 0005 aplicada; recuperación de contraseña
+probada con correo real; consulta directa como miembro no devuelve costos.
 
 ### Fase 1 — Hacer medible el piloto (14–27 dic)
 
@@ -72,7 +90,6 @@ Lo mínimo para que la decisión go/no-go sea posible. Nada más.
 - [ ] Enviar `capturado_en` desde el dispositivo; usarlo en el indicador de 24 h.
 - [ ] Panel de adopción para el administrador (últimos 30 días): % directos, % dentro de 24 h,
       mediana de segundos, vencidas sin registrar >14 días.
-- [ ] Aplicar D3 en `operar_campo` y en la interfaz.
 - [ ] Pruebas: unidad para métricas, SQL para los campos nuevos.
 
 **Criterio de salida:** con dos cuentas de prueba, un registro hecho por el miembro y otro
@@ -81,14 +98,12 @@ duración y hora de captura correctas, también tras sincronizar sin señal.
 
 ### Fase 2 — Llevarlo al campo (28 dic – 10 ene)
 
-- [ ] Publicar en HTTPS (Vercel). Site URL y Redirect URLs de Supabase con ese dominio.
 - [ ] SMTP real (Resend) y plantillas TokenHash (ver `docs/autenticacion-fincas.md`).
 - [ ] Correo diario 06:00 a quien tenga vencidas (la ruta `/api/cron/alerts` existe;
       programarla y validarla con correo real).
 - [ ] Medición de señal E0 en el lote (`docs/E0-conectividad.md`) y decisión documentada.
 - [ ] Recorrido completo en el teléfono de Andrey: instalar PWA, registrar con y sin señal.
 - [ ] Invitar a Andrey como miembro. Medir tres registros cronometrados.
-- [ ] Aplicar D2.
 
 **Criterio de salida:** Andrey registra solo, en su teléfono, una labor real.
 
@@ -99,9 +114,8 @@ duración y hora de captura correctas, también tras sincronizar sin señal.
 - Revisión semanal (lunes) de las métricas del panel de adopción.
 - Señal de alarma: <50% de registros directos en la semana 3.
 
-**Decisión (24 feb)** — metas de `docs/piloto-30-45-dias.md`. Si D1 = costos fuera del
-piloto, la meta de costos reconciliados se excluye y el umbral pasa a ≥5 de 7 para
-continuar, 3–4 para repetir, ≤2 para detener.
+**Decisión (24 feb)** — metas de `docs/piloto-30-45-dias.md`. Por D1 la meta de costos
+reconciliados se excluye: ≥5 de 7 para continuar, 3–4 para repetir, ≤2 para detener.
 
 ### Fase 4 — Antes de la cosecha (25 feb – mar 2027), solo si el piloto continúa
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { browserSupabase } from "@/lib/supabase/client";
 import Link from "next/link";
 import { clearFieldCache } from "@/lib/field/offline";
+import { signupEnabled } from "@/lib/auth-rules";
 
 export function LoginForm() {
   const [message, setMessage] = useState("");
@@ -49,9 +50,13 @@ export function LoginForm() {
         {busy ? "Ingresando…" : "Ingresar"}
       </button>
       <Link href="/auth/recuperar">¿Olvidaste tu contraseña?</Link>
-      <p>
-        ¿No tienes cuenta? <Link href="/auth/registro">Crear cuenta</Link>
-      </p>
+      {signupEnabled() ? (
+        <p>
+          ¿No tienes cuenta? <Link href="/auth/registro">Crear cuenta</Link>
+        </p>
+      ) : (
+        <p>¿No tienes cuenta? Pide una invitación al administrador de tu finca.</p>
+      )}
       {message && (
         <div className="notice" role="status">
           {message}
