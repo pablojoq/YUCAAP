@@ -65,7 +65,7 @@ Pendiente, lo hace Pablo:
       → `true` = aplicada. Si da `false`, ejecutar `0004` completo.
 - [x] Ejecutar `0005` en producción (24 dic). Diagnóstico: 0005 aplicada, miembros sin lectura de costos.
       Para deshacerla: `supabase/repairs/002_revert_0005.sql` y luego `0004` completa.
-- [ ] Supabase → Authentication → desactivar «Allow new users to sign up» (D2 real; la interfaz sola no basta).
+- [x] Supabase → Authentication → «Allow new users to sign up» desactivado (24 dic).
 - [ ] Fusionar la rama a `main`.
 - [ ] **Publicar en Vercel desde GitHub** (adelantado desde la fase 2). Quita la necesidad de
       instalar Node en la computadora de UF, da HTTPS para el teléfono y permite probar los
