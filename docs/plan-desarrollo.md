@@ -59,11 +59,12 @@ Hecho en la rama (`0005_pilot_roles_cost_privacy.sql` + código):
 - [x] Pruebas: 62 unitarias, prueba SQL ampliada con la finca D (roles y costos).
 
 Pendiente, lo hace Pablo:
-- [ ] Rotar la clave de servicio de Supabase (estuvo en Drive con enlace público).
-- [ ] Confirmar 0004 revisada: en SQL Editor,
+- [x] Rotar la clave de servicio de Supabase, la de Resend y `CRON_SECRET` (24 dic).
+- [x] Confirmar 0004 revisada (24 dic: `true`). Consulta usada en SQL Editor,
       `select prosrc like '%where not membresia.activo%' from pg_proc where proname='aceptar_invitacion';`
       → `true` = aplicada. Si da `false`, ejecutar `0004` completo.
-- [ ] Respaldo → ejecutar `0005` completo en SQL Editor → `Success`.
+- [x] Ejecutar `0005` en producción (24 dic). Diagnóstico: 0005 aplicada, miembros sin lectura de costos.
+      Para deshacerla: `supabase/repairs/002_revert_0005.sql` y luego `0004` completa.
 - [ ] Supabase → Authentication → desactivar «Allow new users to sign up» (D2 real; la interfaz sola no basta).
 - [ ] Fusionar la rama a `main`.
 - [ ] **Publicar en Vercel desde GitHub** (adelantado desde la fase 2). Quita la necesidad de
