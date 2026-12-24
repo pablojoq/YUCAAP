@@ -1,38 +1,56 @@
-import Link from "next/link";
+"use client";
+import Link, { useFieldPath } from "./field/link";
 import type { ReactNode } from "react";
-
+import { Icon } from "./field/icon";
 const links = [
-  ["Hoy", "/hoy", "H"],
-  ["Lotes", "/lotes", "L"],
-  ["Panel", "/panel", "P"],
-  ["Productos", "/productos", "I"],
-  ["Costos", "/costos", "₡"],
-  ["Pendientes", "/pendientes", "!"],
+  { name: "Hoy", href: "/hoy", icon: "today" },
+  { name: "Finca", href: "/finca", icon: "finca" },
+  { name: "Planes", href: "/planes", icon: "plan" },
 ];
-
 export function AppShell({ children }: { children: ReactNode }) {
-  const connected = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const path = useFieldPath();
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
+    <div className="field-app">
+      <header className="app-header">
         <Link href="/hoy" className="brand">
-          <span className="brand-mark">Y</span>
-          <span><strong>YucaApp</strong><small>Operación de campo</small></span>
+          <span className="brand-symbol">
+            <Icon name="leaf" />
+          </span>
+          <span>
+            Yuca<span className="brand-light">App</span>
+          </span>
         </Link>
-        <nav className="nav" aria-label="Navegación principal">
-          {links.map(([label, href, icon]) => <Link href={href} key={href}><span className="nav-icon" aria-hidden>{icon}</span>{label}</Link>)}
+        <span className="brand-caption">Cada labor cuenta.</span>
+        <nav className="desktop-navigation" aria-label="Navegación principal">
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={path.startsWith(l.href) ? "page" : undefined}
+            >
+              <Icon name={l.icon} />
+              {l.name}
+            </Link>
+          ))}
         </nav>
-        <div className="user-card"><strong>Mi organización</strong><br /><small>Cuenta y acceso</small></div>
-      </aside>
-      <main className="main">
-        <header className="topbar">
-          <div className="context"><span className="status-dot" /><strong>Operación agrícola</strong><span className="muted">· todos los lotes</span></div>
-          <span className={`pill ${connected ? "green" : "amber"}`}>{connected ? "Datos centralizados" : "Datos de demostración"}</span>
-        </header>
+      </header>
+      <main id="main-content" className="field-main">
         {children}
       </main>
-      <nav className="mobile-nav" aria-label="Navegación móvil">
-        {links.slice(0, 5).map(([label, href, icon]) => <Link href={href} key={href}><span aria-hidden>{icon}</span>{label}</Link>)}
+      <nav
+        className="bottom-navigation"
+        aria-label="Navegación principal móvil"
+      >
+        {links.map((l) => (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={path.startsWith(l.href) ? "page" : undefined}
+          >
+            <Icon name={l.icon} />
+            <span>{l.name}</span>
+          </Link>
+        ))}
       </nav>
     </div>
   );

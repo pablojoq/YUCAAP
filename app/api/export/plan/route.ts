@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     fecha_programada: item.scheduledDate,
     fecha_real: item.execution?.date ?? "",
     resultado: item.execution?.outcome ?? "",
-    estado: situation(item, new Date("2026-07-27T18:00:00Z")),
+    estado: situation(item, new Date()),
     registro_directo: item.execution?.direct ?? "",
     registro_completo: item.execution?.complete ?? "",
   }));
