@@ -15,6 +15,17 @@ export function AuthForm({
     [success, setSuccess] = useState(false);
   useEffect(() => {
     if (mode !== "password" && mode !== "invite") return;
+    // Antes de crear el cliente de Supabase: si la dirección trae un código de un
+    // solo uso, lo canjea el servidor. El cliente del navegador lo gastaría solo.
+    const linkUrl = new URL(location.href);
+    if (linkUrl.searchParams.has("code") || linkUrl.searchParams.has("token_hash")) {
+      linkUrl.searchParams.set(
+        "next",
+        mode === "invite" ? "/auth/invite" : "/auth/update-password",
+      );
+      location.replace(`/auth/callback${linkUrl.search}`);
+      return;
+    }
     const db = browserSupabase();
     let alive = true;
     const {
@@ -30,12 +41,6 @@ export function AuthForm({
     });
     void (async () => {
       const url = new URL(location.href);
-      if (url.searchParams.has("code") || url.searchParams.has("token_hash")) {
-        location.replace(
-          `/auth/callback${url.search}&next=${mode === "invite" ? "/auth/invite" : "/auth/update-password"}`,
-        );
-        return;
-      }
       const hash = new URLSearchParams(location.hash.slice(1));
       if (hash.has("access_token") && hash.has("refresh_token")) {
         const { error } = await db.auth.setSession({
