@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  authLinkRedirect,
   emailSchema,
   passwordSchema,
   safeDestination,
@@ -40,5 +41,20 @@ describe("Cuenta y contexto de finca", () => {
     expect(selectFarm(m, "b")).toBe(m[1]);
     expect(selectFarm([m[0]])).toBe(m[0]);
     expect(selectFarm([])).toBeNull();
+  });
+  it("reenvía enlaces de correo al servidor sin perder el tipo", () => {
+    expect(
+      authLinkRedirect({ code: "abc" }, "/auth/update-password"),
+    ).toBe("/auth/callback?code=abc&next=%2Fauth%2Fupdate-password");
+    expect(
+      authLinkRedirect(
+        { token_hash: "h1", type: "invite" },
+        "/auth/invite",
+      ),
+    ).toBe("/auth/callback?token_hash=h1&type=invite&next=%2Fauth%2Finvite");
+    expect(authLinkRedirect({}, "/auth/update-password")).toBeNull();
+    expect(
+      authLinkRedirect({ code: ["a", "b"] }, "/auth/update-password"),
+    ).toBeNull();
   });
 });
