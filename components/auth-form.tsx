@@ -81,7 +81,7 @@ export function AuthForm({
         setReady(permitted);
         if (!permitted)
           setMessage(
-            "El enlace es inválido o venció. Solicita uno nuevo. Si te invitaron y ya tienes cuenta, puedes iniciar sesión para aceptar.",
+            "Este enlace ya no sirve: se usó, venció o pediste uno más nuevo (sólo funciona el último correo). Solicita uno nuevo. Si te invitaron y ya tienes cuenta, puedes iniciar sesión para aceptar.",
           );
       }
     })().catch(() =>
@@ -107,7 +107,9 @@ export function AuthForm({
         });
         if (error)
           throw new Error(
-            "No pudimos enviar el correo. Espera unos minutos e inténtalo de nuevo.",
+            error.status === 429 || error.code === "over_email_send_rate_limit"
+              ? "Ya enviamos varios correos seguidos. Espera unos minutos antes de pedir otro."
+              : "No pudimos enviar el correo. Revisa la dirección e inténtalo de nuevo.",
           );
         setMessage(
           "Si el correo está registrado, recibirás un enlace para crear una contraseña nueva.",

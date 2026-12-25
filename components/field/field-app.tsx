@@ -10,6 +10,17 @@ import {
 } from "react";
 import { addDays, daysBetween } from "@/lib/domain/schedule";
 import {
+  ActivityAdmin,
+  AdoptionPanel,
+  AnnulExecution,
+  ArchivedList,
+  LotAdmin,
+  PlanAdmin,
+  WhoPicker,
+  whoLabel,
+  type Who,
+} from "./management";
+import {
   activitySchema,
   applyCommand,
   clonePlan,
@@ -413,7 +424,7 @@ export function FieldApp({
             notify={setMessage}
           />
         ) : (
-          <Plans workspace={state} mutate={mutate} />
+          <Plans workspace={state} mutate={mutate} notify={setMessage} />
         )
       ) : section === "finca" ? (
         id === "miembros" ? <FarmAccount farmId={state.organizationId} actorId={state.actorId}/> : id === "nuevo" ? (
@@ -427,7 +438,7 @@ export function FieldApp({
             notify={setMessage}
           />
         ) : (
-          <Farm workspace={state} />
+          <Farm workspace={state} mutate={mutate} notify={setMessage} />
         )
       ) : (
         <Today workspace={state} onOpen={open} />
@@ -456,9 +467,11 @@ export function FieldApp({
 function Plans({
   workspace,
   mutate,
+  notify,
 }: {
   workspace: Workspace;
   mutate: Mutate;
+  notify: (s: string) => void;
 }) {
   const [catalog, setCatalog] = useState(false);
   return (
@@ -512,6 +525,19 @@ function Plans({
         <Icon name="plan" />
         <span>Un mismo plan puede acompañar varios lotes.</span>
       </div>
+      <ArchivedList
+        title="Planes archivados"
+        workspace={workspace}
+        notify={notify}
+        items={workspace.archivedPlans.map((p) => ({
+          key: p.familyId,
+          name: `${p.name} · v${p.version}`,
+          reason: p.reason,
+        }))}
+        onRestore={async (familyId) => {
+          await mutate({ type: "restorePlan", clientId: crypto.randomUUID(), familyId });
+        }}
+      />
       <button className="button secondary" onClick={() => setCatalog(true)}>
         <Icon name="bottle" />
         Catálogo de insumos
@@ -787,6 +813,15 @@ function PlanView({
           </button>
         )}
       </Header>
+      {!editing && (
+        <PlanAdmin
+          workspace={workspace}
+          plan={plan}
+          mutate={mutate}
+          notify={notify}
+          onArchived={() => router.push("/planes")}
+        />
+      )}
       {editing ? (
         <div className="edit-plan-toolbar surface">
           <label>
@@ -1053,7 +1088,15 @@ function Timeline<T extends PlanActivity>({
   );
 }
 
-function Farm({ workspace }: { workspace: Workspace }) {
+function Farm({
+  workspace,
+  mutate,
+  notify,
+}: {
+  workspace: Workspace;
+  mutate: Mutate;
+  notify: (s: string) => void;
+}) {
   return (
     <>
       <Header title="Mi finca" eyebrow="Cada lote, su propia historia">
@@ -1065,6 +1108,7 @@ function Farm({ workspace }: { workspace: Workspace }) {
         )}
       </Header>
       {!workspace.demo && <p><a className="text-button" href="/finca/miembros">Miembros y cuenta de la finca</a></p>}
+      <AdoptionPanel workspace={workspace} />
       {workspace.lots.length ? (
         <div className="lot-grid">
           {workspace.lots.map((lot, i) => {
@@ -1128,6 +1172,15 @@ function Farm({ workspace }: { workspace: Workspace }) {
           )}
         </Empty>
       )}
+      <ArchivedList
+        title="Lotes archivados"
+        workspace={workspace}
+        notify={notify}
+        items={workspace.archivedLots.map((l) => ({ key: l.id, name: l.name, reason: l.reason }))}
+        onRestore={async (lotId) => {
+          await mutate({ type: "restoreLot", clientId: crypto.randomUUID(), lotId });
+        }}
+      />
     </>
   );
 }
@@ -1268,6 +1321,7 @@ function LotView({
   onOpen: (l: Lot, a: LotActivity) => void;
   notify: (s: string) => void;
 }) {
+  const router = useRouter();
   const lot = workspace.lots.find((l) => l.id === lotId);
   const [dateSheet, setDateSheet] = useState(false);
   const [extra, setExtra] = useState(false);
@@ -1321,6 +1375,14 @@ function LotView({
           {lot.planName} · v{lot.planVersion}
         </span>
       </div>
+      <LotAdmin
+        key={`${lot.id}-${lot.name}-${lot.areaHa}-${lot.variety}`}
+        workspace={workspace}
+        lot={lot}
+        mutate={mutate}
+        notify={notify}
+        onArchived={() => router.push("/finca")}
+      />
       <section className="lot-progress surface">
         <div className="row-between">
           <h2>
@@ -1656,15 +1718,28 @@ function ExecutionSheet({
   const [create, setCreate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // 0006 · medición: desde que se abre la hoja hasta guardar, y quién lo hizo.
+  const opened = useRef(Date.now());
+  const [who, setWho] = useState<Who>({});
   async function record(outcome: Execution["outcome"], when: string) {
+    if (who.responsibleId === null && !who.reportedBy?.trim()) {
+      setError("Escribe el nombre de la persona que hizo la labor.");
+      return;
+    }
     setBusy(true);
     setError("");
+    const now = new Date();
     const execution: Execution = {
       id: crypto.randomUUID(),
       date: when,
       outcome,
       note: outcome === "no_realizada" ? reason : "",
       inputs: [],
+      durationSec: Math.min(86400, Math.max(1, Math.round((now.getTime() - opened.current) / 1000))),
+      capturedAt: now.toISOString(),
+      ...(who.responsibleId === undefined
+        ? {}
+        : { responsibleId: who.responsibleId, reportedBy: who.reportedBy?.trim() || undefined }),
     };
     try {
       await mutate({
@@ -1674,7 +1749,13 @@ function ExecutionSheet({
         activityId: a.id,
         execution,
       });
-      setSaved(execution);
+      // Datos locales para poder anular de inmediato; el servidor los confirma.
+      setSaved({
+        ...execution,
+        registeredBy: workspace.actorId,
+        registeredAt: now.toISOString(),
+        indirect: !!who.responsibleId && who.responsibleId !== workspace.actorId,
+      });
       notify("Actividad registrada");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos guardar.");
@@ -1726,6 +1807,12 @@ function ExecutionSheet({
               {dateDifference(a.originalDate, saved.date)} días
             </span>
           </div>
+          {whoLabel(workspace, saved) && (
+            <p className="small-text">
+              Lo hizo: {whoLabel(workspace, saved)}
+              {saved.indirect ? " · registrado por otra persona" : ""}
+            </p>
+          )}
           {saved.note && <p className="detail-note">{saved.note}</p>}
           {saved.inputs.length > 0 && (
             <div className="input-list">
@@ -1755,13 +1842,43 @@ function ExecutionSheet({
           <button className="text-button full-width" onClick={onClose}>
             Listo
           </button>
+          <div className="sheet-admin">
+            <AnnulExecution
+              workspace={workspace}
+              lot={lot}
+              activity={a}
+              execution={saved}
+              mutate={mutate}
+              onDone={() => {
+                notify("Registro anulado");
+                onClose();
+              }}
+            />
+            <ActivityAdmin
+              workspace={workspace}
+              lot={lot}
+              activity={a}
+              mutate={mutate}
+              notify={notify}
+              onDone={onClose}
+            />
+          </div>
         </>
       ) : a.decision !== "ninguna" ? (
         <div className="quiet-empty">
           <Status activity={a} />
+          <ActivityAdmin
+            workspace={workspace}
+            lot={lot}
+            activity={a}
+            mutate={mutate}
+            notify={notify}
+            onDone={onClose}
+          />
         </div>
       ) : !details ? (
         <>
+          <WhoPicker workspace={workspace} value={who} onChange={setWho} />
           <h3 className="main-question">¿Se realizó?</h3>
           <div className="execution-choices">
             <button
@@ -1881,6 +1998,16 @@ function ExecutionSheet({
               ))}
             </details>
           )}
+          <div className="sheet-admin">
+            <ActivityAdmin
+              workspace={workspace}
+              lot={lot}
+              activity={a}
+              mutate={mutate}
+              notify={notify}
+              onDone={onClose}
+            />
+          </div>
         </>
       ) : (
         <div className="field-form">

@@ -94,6 +94,24 @@ export type Execution = {
   outcome: "completa" | "parcial" | "no_realizada";
   note: string;
   inputs: ActualInput[];
+  // 0006 · medición del piloto (vacíos en registros anteriores o en demostración)
+  registeredBy?: string;
+  registeredAt?: string;
+  responsibleId?: string | null;
+  reportedBy?: string;
+  indirect?: boolean;
+  durationSec?: number;
+  capturedAt?: string;
+};
+export type Member = { id: string; name: string; role: string };
+// snapshot sólo existe en la demostración, para poder restaurar sin servidor.
+export type ArchivedLot = { id: string; name: string; reason: string; snapshot?: Lot };
+export type ArchivedPlan = {
+  familyId: string;
+  name: string;
+  version: number;
+  reason: string;
+  snapshot?: Plan[];
 };
 export type LotActivity = PlanActivity & {
   originalDate: string;
@@ -123,6 +141,9 @@ export type Workspace = {
   plans: Plan[];
   lots: Lot[];
   products: Product[];
+  members: Member[];
+  archivedLots: ArchivedLot[];
+  archivedPlans: ArchivedPlan[];
   loadedAt: string;
 };
 
@@ -276,6 +297,12 @@ export const executionSchema = z.object({
     )
     .max(30)
     .default([]),
+  // 0006 · quién hizo la labor (null = otra persona sin cuenta), cuánto tardó el
+  // registro y cuándo se capturó en el teléfono. Opcionales para colas antiguas.
+  responsibleId: z.string().uuid().nullable().optional(),
+  reportedBy: z.string().trim().max(120).optional(),
+  durationSec: z.number().int().positive().max(86400).optional(),
+  capturedAt: z.string().datetime().optional(),
 });
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({
@@ -335,12 +362,99 @@ export const commandSchema = z.discriminatedUnion("type", [
     clientId: z.string().uuid(),
     product: productSchema,
   }),
+  // 0006 · gestión y correcciones
+  z.object({
+    type: z.literal("editLot"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    name: z.string().trim().min(2).max(120),
+    variety: z.string().trim().min(1).max(80),
+    areaHa: z.number().positive().max(1000),
+  }),
+  z.object({
+    type: z.literal("archiveLot"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    reason: z.string().trim().min(2).max(300),
+  }),
+  z.object({
+    type: z.literal("restoreLot"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("archivePlan"),
+    clientId: z.string().uuid(),
+    familyId: z.string().min(1),
+    reason: z.string().trim().min(2).max(300),
+  }),
+  z.object({
+    type: z.literal("restorePlan"),
+    clientId: z.string().uuid(),
+    familyId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("annul"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    activityId: z.string().min(1),
+    executionId: z.string().min(1),
+    reason: z.string().trim().min(2).max(300),
+  }),
+  z.object({
+    type: z.literal("reschedule"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    activityId: z.string().min(1),
+    date: z.string().date(),
+    expectedDate: z.string().date(),
+    reason: z.string().trim().min(2).max(300),
+  }),
+  z.object({
+    type: z.literal("undoDecision"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    activityId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("removeExtra"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    activityId: z.string().min(1),
+    reason: z.string().trim().min(2).max(300),
+  }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
 // El adaptador de demostración ejecuta exactamente las mismas decisiones de dominio.
 // D3 (plan de desarrollo): espejo de la regla de operar_campo en 0005.
-const OWNER_COMMANDS = ["savePlan", "createLot", "plantingDate", "decision"];
+const OWNER_COMMANDS = [
+  "savePlan",
+  "createLot",
+  "plantingDate",
+  "decision",
+  "editLot",
+  "archiveLot",
+  "restoreLot",
+  "archivePlan",
+  "restorePlan",
+  "reschedule",
+  "undoDecision",
+  "removeExtra",
+];
+const ANNUL_WINDOW_MS = 24 * 3600 * 1000;
+// El autor anula su registro durante 24 horas; el administrador, siempre.
+export function canAnnul(
+  workspace: Workspace,
+  execution: Execution,
+  now = Date.now(),
+) {
+  if (workspace.owner) return true;
+  if (!execution.registeredBy || execution.registeredBy !== workspace.actorId)
+    return false;
+  const at = Date.parse(execution.registeredAt ?? "");
+  return Number.isFinite(at) && now - at < ANNUL_WINDOW_MS;
+}
 export function isOwnerCommand(workspace: Workspace, command: Command) {
   if (OWNER_COMMANDS.includes(command.type)) return true;
   return (
@@ -405,6 +519,83 @@ export function applyCommand(
       command.product,
     ];
   }
+  if (command.type === "archivePlan" || command.type === "restorePlan") {
+    if (command.type === "archivePlan") {
+      const family = state.plans.filter((p) => p.familyId === command.familyId);
+      if (!family.length) throw new Error("No encontramos este plan.");
+      const latest = family.reduce((a, b) => (b.version > a.version ? b : a));
+      state.plans = state.plans.filter((p) => p.familyId !== command.familyId);
+      state.archivedPlans = [
+        ...state.archivedPlans,
+        {
+          familyId: command.familyId,
+          name: latest.name,
+          version: latest.version,
+          reason: command.reason,
+          snapshot: state.demo ? family : undefined,
+        },
+      ];
+    } else {
+      const archived = state.archivedPlans.find((p) => p.familyId === command.familyId);
+      if (!archived) throw new Error("No encontramos este plan archivado.");
+      state.archivedPlans = state.archivedPlans.filter((p) => p !== archived);
+      if (archived.snapshot) state.plans = [...state.plans, ...archived.snapshot];
+    }
+  }
+  if (command.type === "restoreLot") {
+    const archived = state.archivedLots.find((l) => l.id === command.lotId);
+    if (!archived) throw new Error("No encontramos este lote archivado.");
+    state.archivedLots = state.archivedLots.filter((l) => l !== archived);
+    if (archived.snapshot) state.lots = [...state.lots, archived.snapshot];
+  }
+  if (command.type === "editLot" || command.type === "archiveLot") {
+    const index = state.lots.findIndex((l) => l.id === command.lotId);
+    if (index < 0) throw new Error("No encontramos este lote.");
+    const lot = state.lots[index];
+    if (command.type === "editLot")
+      state.lots[index] = { ...lot, name: command.name, variety: command.variety, areaHa: command.areaHa };
+    else {
+      state.lots.splice(index, 1);
+      state.archivedLots = [
+        ...state.archivedLots,
+        { id: lot.id, name: lot.name, reason: command.reason, snapshot: state.demo ? lot : undefined },
+      ];
+    }
+  }
+  if (
+    command.type === "annul" ||
+    command.type === "reschedule" ||
+    command.type === "undoDecision" ||
+    command.type === "removeExtra"
+  ) {
+    const lot = state.lots.find((l) => l.id === command.lotId);
+    if (!lot) throw new Error("No encontramos este lote.");
+    const activity = lot.activities.find((a) => a.id === command.activityId);
+    if (!activity) throw new Error("No encontramos esta actividad.");
+    if (command.type === "annul") {
+      const execution = activity.executions.find((e) => e.id === command.executionId);
+      if (!execution) throw new Error("El registro ya no está disponible.");
+      if (!canAnnul(workspace, execution))
+        throw new Error("Sólo puedes anular tus registros de las últimas 24 horas.");
+      activity.executions = activity.executions.filter((e) => e !== execution);
+      if (activity.extra && !activity.executions.length)
+        lot.activities = lot.activities.filter((a) => a !== activity);
+    } else if (command.type === "reschedule") {
+      if (activity.date !== command.expectedDate)
+        throw new Error("La fecha cambió. Actualiza el lote antes de continuar.");
+      if (command.date === activity.date) throw new Error("Elige una fecha diferente.");
+      if (activity.executions.length) throw new Error("La actividad ya tiene un registro.");
+      const span = daysBetween(activity.date, new Date(`${activity.endDate}T12:00:00Z`));
+      activity.date = command.date;
+      activity.endDate = addDays(command.date, span);
+    } else if (command.type === "undoDecision") {
+      if (activity.decision === "ninguna") throw new Error("La actividad no tiene decisión.");
+      activity.decision = "ninguna";
+    } else {
+      if (!activity.extra) throw new Error("Sólo se quitan actividades adicionales.");
+      lot.activities = lot.activities.filter((a) => a !== activity);
+    }
+  }
   if (
     ["execute", "details", "decision", "extra", "plantingDate"].includes(
       command.type,
@@ -462,4 +653,47 @@ export function applyCommand(
   }
   state.loadedAt = new Date().toISOString();
   return state;
+}
+
+// 0006 · Indicadores de adopción del piloto (docs/piloto-30-45-dias.md).
+// «Directo»: el registro no fue hecho por otra persona en nombre del responsable.
+// «A tiempo»: capturado a más tardar el día siguiente a la labor.
+export function adoptionMetrics(workspace: Workspace, today = todayISO(), windowDays = 30) {
+  const since = addDays(today, -windowDays);
+  const records = workspace.lots.flatMap((lot) =>
+    lot.activities.flatMap((a) => a.executions),
+  ).filter((e) => (e.registeredAt ?? `${e.date}T12:00:00Z`).slice(0, 10) >= since);
+  const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null);
+  const direct = records.filter((e) => !e.indirect).length;
+  const onTime = records.filter((e) => {
+    const at = e.capturedAt ?? e.registeredAt;
+    return at ? at.slice(0, 10) <= addDays(e.date, 1) : false;
+  }).length;
+  const durations = records
+    .map((e) => e.durationSec)
+    .filter((d): d is number => typeof d === "number")
+    .sort((a, b) => a - b);
+  const mid = Math.floor(durations.length / 2);
+  const median = durations.length
+    ? durations.length % 2
+      ? durations[mid]
+      : Math.round((durations[mid - 1] + durations[mid]) / 2)
+    : null;
+  const notRecorded = workspace.lots.flatMap((lot) =>
+    lot.activities.filter(
+      (a) =>
+        !a.extra &&
+        a.decision === "ninguna" &&
+        !a.executions.length &&
+        a.endDate < addDays(today, -14),
+    ),
+  ).length;
+  return {
+    total: records.length,
+    directPct: pct(direct, records.length),
+    onTimePct: pct(onTime, records.length),
+    medianSec: median,
+    measured: durations.length,
+    notRecorded,
+  };
 }

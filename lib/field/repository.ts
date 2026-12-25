@@ -72,7 +72,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     return demoWorkspace();
   const { db, user, member } = await farmContext();
   const org = member.organizacion_id;
-  const [plans, lots, products] = await Promise.all([
+  const [plans, lots, products, members, archivedLots, archivedPlans] = await Promise.all([
     db
       .from("programas_base")
       .select(
@@ -95,8 +95,21 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
         "id,nombre_comercial,ingrediente_activo,categoria,unidad_base,dosis_recomendada_max,dosis_unidad,estado,eliminado_en",
       )
       .eq("organizacion_id", org),
+    db.rpc("lista_miembros", { org }),
+    db
+      .from("lotes")
+      .select("id,nombre,archivado_motivo")
+      .eq("organizacion_id", org)
+      .not("eliminado_en", "is", null)
+      .order("eliminado_en", { ascending: false }),
+    db
+      .from("programas_base")
+      .select("familia_id,id,nombre,version,archivado_motivo")
+      .eq("organizacion_id", org)
+      .not("eliminado_en", "is", null)
+      .order("version", { ascending: false }),
   ]);
-  for (const response of [plans, lots, products])
+  for (const response of [plans, lots, products, members, archivedLots, archivedPlans])
     if (response.error) {
       console.error("Carga de campo", response.error);
       throw new Error(
@@ -120,6 +133,28 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     // D3: sólo el administrador planifica. La base de datos lo vuelve a validar.
     owner: member.rol === "propietario",
     demo: false,
+    members: rows(members.data).map((m) => ({
+      id: text(m.id),
+      name: text(m.nombre, "Persona de la finca"),
+      role: text(m.rol),
+    })),
+    archivedLots: rows(archivedLots.data).map((l) => ({
+      id: text(l.id),
+      name: text(l.nombre),
+      reason: text(l.archivado_motivo),
+    })),
+    // Una entrada por familia: la versión más reciente archivada.
+    archivedPlans: rows(archivedPlans.data)
+      .filter(
+        (p, i, all) =>
+          all.findIndex((q) => text(q.familia_id, text(q.id)) === text(p.familia_id, text(p.id))) === i,
+      )
+      .map((p) => ({
+        familyId: text(p.familia_id, text(p.id)),
+        name: text(p.nombre),
+        version: num(p.version, 1),
+        reason: text(p.archivado_motivo),
+      })),
     plans: adaptedPlans,
     products: rows(products.data).map((p) => ({
       id: text(p.id),
@@ -167,6 +202,17 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
                 date: text(e.fecha_ejecucion),
                 outcome: text(e.resultado) as Execution["outcome"],
                 note: text(e.notas),
+                registeredBy: text(e.registrado_por) || undefined,
+                registeredAt: text(e.fecha_registro) || undefined,
+                responsibleId:
+                  e.responsable_id == null ? null : text(e.responsable_id),
+                reportedBy: text(e.reportado_por) || undefined,
+                indirect: e.registro_indirecto === true,
+                durationSec:
+                  e.duracion_registro_seg == null
+                    ? undefined
+                    : num(e.duracion_registro_seg),
+                capturedAt: text(e.capturado_en) || undefined,
                 inputs: rows(e.ejecucion_productos)
                   .filter((p) => !p.eliminado_en)
                   .map((p) => ({

@@ -81,6 +81,9 @@ export function demoWorkspace(): Workspace {
     demo: true,
     plans: [plan],
     lots,
+    members: [{ id: "demo", name: "Tú (demostración)", role: "propietario" }],
+    archivedLots: [],
+    archivedPlans: [],
     products: [
       {
         id: "demo-product",
