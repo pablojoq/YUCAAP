@@ -16,6 +16,7 @@ import {
   type Command,
 } from "@/lib/field/domain";
 import { Sheet } from "./sheet";
+import { DecimalInput, decimalField, parseDecimal } from "./decimal-input";
 import { Icon } from "./icon";
 import { TimeSelector } from "./time-selector";
 import { DEFAULT_CONFIG, marginSentence, type PlanConfig } from "@/lib/field/timing";
@@ -80,7 +81,7 @@ export function ProductForm({
         ingredient: String(f.get("ingredient")),
         category: String(f.get("category") || "Insumo"),
         unit: String(f.get("unit")).split("/")[0],
-        dose: f.get("dose") === "" ? undefined : Number(f.get("dose")),
+        dose: parseDecimal(f.get("dose")),
         doseUnit: String(f.get("unit")),
         active: product?.active ?? true,
       });
@@ -115,14 +116,7 @@ export function ProductForm({
       <div className="form-pair">
         <label>
           Dosis por hectárea
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            name="dose"
-            defaultValue={product?.dose}
-          />
+          <input {...decimalField} name="dose" defaultValue={product?.dose} />
         </label>
         <label>
           Unidad
@@ -434,18 +428,13 @@ export function ActivityEditor({
                   <div className="form-pair">
                     <label>
                       Dosis
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
+                      <DecimalInput
                         value={input.dose}
-                        onChange={(e) =>
+                        onValue={(n) =>
                           setDraft({
                             ...draft,
                             inputs: draft.inputs.map((i, k) =>
-                              k === index
-                                ? { ...i, dose: Number(e.target.value) }
-                                : i,
+                              k === index ? { ...i, dose: n ?? 0 } : i,
                             ),
                           })
                         }
