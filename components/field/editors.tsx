@@ -3,6 +3,9 @@ import { useState, type FormEvent } from "react";
 import {
   activitySchema,
   doseUnits,
+  isSpray,
+  methodNames,
+  methods,
   phases,
   phaseNames,
   tankDoses,
@@ -15,7 +18,7 @@ import {
 import { Sheet } from "./sheet";
 import { Icon } from "./icon";
 import { TimeSelector } from "./time-selector";
-import { DEFAULT_CONFIG, type PlanConfig } from "@/lib/field/timing";
+import { DEFAULT_CONFIG, marginSentence, type PlanConfig } from "@/lib/field/timing";
 export type Mutate = (command: Command) => Promise<string>;
 const unitBasis = (unit: string): PlanInput["basis"] =>
   unit.includes("planta")
@@ -28,12 +31,7 @@ const unitBasis = (unit: string): PlanInput["basis"] =>
 
 export function DoseCalculator({ dose, unit }: { dose: number; unit: string }) {
   const values = tankDoses(dose, unit);
-  if (!values)
-    return (
-      <span className="small-text">
-        La conversión por estañón requiere una dosis por hectárea.
-      </span>
-    );
+  if (!values) return null;
   return (
     <div className="dose-calculator">
       <span className="eyebrow">
@@ -372,6 +370,27 @@ export function ActivityEditor({
         </details>
         <details className="editor-section" open={hasInputs}>
           <summary>Insumos{draft.inputs.length ? ` (${draft.inputs.length})` : ""}</summary>
+          <fieldset>
+            <legend>¿Cómo se aplica?</legend>
+            <div className="chip-row wrap">
+              {methods.map((m) => (
+                <button
+                  type="button"
+                  key={m}
+                  className={`chip${draft.method === m ? " on" : ""}`}
+                  aria-pressed={draft.method === m}
+                  onClick={() => setDraft({ ...draft, method: draft.method === m ? undefined : m })}
+                >
+                  {methodNames[m]}
+                </button>
+              ))}
+            </div>
+            <small className="small-text">
+              {isSpray(draft)
+                ? "Se muestra cuánto producto va en cada estañón de 200 L."
+                : "Los estañones sólo se calculan para aspersión."}
+            </small>
+          </fieldset>
         <fieldset>
           <legend>¿Requiere insumos?</legend>
           <div className="choice-row">
@@ -460,7 +479,7 @@ export function ActivityEditor({
                       </select>
                     </label>
                   </div>
-                  <DoseCalculator dose={input.dose} unit={input.unit} />
+                  {isSpray(draft) && <DoseCalculator dose={input.dose} unit={input.unit} />}
                 </div>
               );
             })}
@@ -477,30 +496,40 @@ export function ActivityEditor({
         </details>
         {timing && (
           <details className="editor-section">
-            <summary>Ajustes</summary>
-            {draft.endDay == null && (
-              <div className="form-pair">
-                <label>
-                  Tolerancia antes (días)
-                  <input
-                    type="number"
-                    min="0"
-                    inputMode="numeric"
-                    value={draft.before}
-                    onChange={(e) => setDraft({ ...draft, before: Math.max(0, Number(e.target.value) || 0) })}
-                  />
-                </label>
-                <label>
-                  Tolerancia después (días)
-                  <input
-                    type="number"
-                    min="0"
-                    inputMode="numeric"
-                    value={draft.after}
-                    onChange={(e) => setDraft({ ...draft, after: Math.max(0, Number(e.target.value) || 0) })}
-                  />
-                </label>
-              </div>
+            <summary>Margen y cumplimiento</summary>
+            {draft.endDay == null ? (
+              <>
+                <p className="small-text">
+                  Días alrededor de la fecha en que la labor todavía se considera a tiempo.
+                </p>
+                <div className="form-pair">
+                  <label>
+                    Puede adelantarse hasta (días)
+                    <input
+                      type="number"
+                      min="0"
+                      inputMode="numeric"
+                      value={draft.before}
+                      onChange={(e) => setDraft({ ...draft, before: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                  <label>
+                    Puede atrasarse hasta (días)
+                    <input
+                      type="number"
+                      min="0"
+                      inputMode="numeric"
+                      value={draft.after}
+                      onChange={(e) => setDraft({ ...draft, after: Math.max(0, Number(e.target.value) || 0) })}
+                    />
+                  </label>
+                </div>
+                <p className="notice">{marginSentence(draft.day, draft.before, draft.after)}</p>
+              </>
+            ) : (
+              <p className="small-text">
+                Con una ventana de días, la labor está a tiempo durante toda la ventana; después aparece como atrasada.
+              </p>
             )}
             <label className="checkbox-label">
               <input
@@ -508,7 +537,12 @@ export function ActivityEditor({
                 checked={draft.mandatory}
                 onChange={(e) => setDraft({ ...draft, mandatory: e.target.checked })}
               />
-              Labor obligatoria (cuenta en el cumplimiento)
+              <span>
+                Labor obligatoria
+                <small className="small-text" style={{ display: "block" }}>
+                  Si no se hace, cuenta como incumplida. Desmárcala para labores opcionales o que dependen del monitoreo.
+                </small>
+              </span>
             </label>
           </details>
         )}

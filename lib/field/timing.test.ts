@@ -55,3 +55,27 @@ describe("programación relativa a la siembra", () => {
     expect(periodLabel(151)).toBe("Mes 6");
   });
 });
+
+import { axisLabel, marginSentence } from "./timing";
+import { isSpray } from "./domain";
+describe("nomenclatura sencilla", () => {
+  it("etiqueta ejes sin D+", () => {
+    expect(axisLabel(0, 15)).toBe("Siembra");
+    expect(axisLabel(15, 15)).toBe("Día 15");
+    expect(axisLabel(60, 30)).toBe("2 meses");
+    expect(axisLabel(30, 30)).toBe("1 mes");
+    expect(axisLabel(-14, 7)).toBe("2 sem. antes");
+    expect(axisLabel(-30, 30)).toBe("1 mes antes");
+    expect(axisLabel(-10, 5)).toBe("10 días antes");
+  });
+  it("explica el margen", () => {
+    expect(marginSentence(20, 2, 3)).toBe("Se considera a tiempo: entre el día 18 y el 23. Después aparece como atrasada.");
+    expect(marginSentence(20, 0, 0)).toContain("sólo ese día");
+  });
+  it("estañones sólo para aspersión", () => {
+    expect(isSpray({ name: "Atomizo 1" })).toBe(true);
+    expect(isSpray({ name: "Encalado", method: "suelo" })).toBe(false);
+    expect(isSpray({ name: "Drench 1" })).toBe(false);
+    expect(isSpray({ name: "Fertilización", method: "aspersion" })).toBe(true);
+  });
+});

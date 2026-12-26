@@ -49,6 +49,7 @@ function activity(row: Row): PlanActivity {
         ? config?.solutionL
         : num(row.volumen_aplicacion),
     solutionUnit: text(row.volumen_aplicacion_unidad) || config?.solutionUnit,
+    method: config?.method,
     inputs: config?.inputs ?? recipes,
   };
 }

@@ -30,7 +30,9 @@ import {
   dateDifference,
   ddsLabel,
   fieldState,
+  isSpray,
   latestExecution,
+  methodNames,
   phaseNames,
   phases,
   plantingImpact,
@@ -766,7 +768,6 @@ function PlanView({
   const [editing, setEditing] = useState(path.endsWith("/editar"));
   const [draft, setDraft] = useState(plan ? structuredClone(plan) : null);
   const [activity, setActivity] = useState<PlanActivity | null>(null);
-  const [inputs, setInputs] = useState<PlanActivity | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [detail, setDetail] = useState<PlanActivity | null>(null);
@@ -909,7 +910,7 @@ function PlanView({
         config={planConfig(editing ? draft.config : plan.config)}
         products={workspace.products}
         editing={editing}
-        onOpen={(a) => (a.inputs.length ? setInputs(a) : setDetail(a))}
+        onOpen={(a) => setDetail(a)}
         onEdit={(a) => setActivity(a)}
         onDuplicate={(a) =>
           setDraft({
@@ -964,54 +965,49 @@ function PlanView({
       {detail && (
         <Sheet title={detail.name} onClose={() => setDetail(null)}>
           <p className="time-summary">{describeTiming(detail.day, detail.endDay)}</p>
-          <p className="small-text">{phaseNames[detail.phase]}</p>
+          <div className="detail-facts">
+            <span>
+              <Icon name={detail.phase === "preparacion" ? "tractor" : detail.phase === "vegetativo" ? "leaf" : "root"} />
+              {phaseNames[detail.phase]}
+            </span>
+            {detail.method && <span>{methodNames[detail.method]}</span>}
+            {!detail.mandatory && <span>Opcional</span>}
+          </div>
           {detail.description && <p>{detail.description}</p>}
-          {editing && (
+          {detail.inputs.length > 0 && (
+            <div className="input-list">
+              <h3 className="period-label">Insumos</h3>
+              {detail.inputs.map((i) => {
+                const p = workspace.products.find((p) => p.id === i.productId);
+                return (
+                  <div className="input-display" key={i.productId}>
+                    <span className="activity-symbol">
+                      <Icon name="bottle" />
+                    </span>
+                    <div>
+                      <h3>{p?.name ?? "Producto histórico"}</h3>
+                      <p>
+                        {i.dose} {i.unit}
+                      </p>
+                      {p?.ingredient && <p className="small-text">{p.ingredient}</p>}
+                      {isSpray(detail) && <DoseCalculator dose={i.dose} unit={i.unit} />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {(editing || (workspace.planner && latest)) && (
             <button
-              className="button secondary full-width"
+              className="full-width"
               onClick={() => {
+                if (!editing) setEditing(true);
                 setActivity(detail);
                 setDetail(null);
               }}
             >
               <Icon name="edit" />
               Editar labor
-            </button>
-          )}
-        </Sheet>
-      )}
-      {inputs && (
-        <Sheet title={inputs.name} onClose={() => setInputs(null)}>
-          <div className="input-list">
-            {inputs.inputs.map((i) => {
-              const p = workspace.products.find((p) => p.id === i.productId);
-              return (
-                <div className="input-display" key={i.productId}>
-                  <span className="activity-symbol">
-                    <Icon name="bottle" />
-                  </span>
-                  <div>
-                    <h3>{p?.name ?? "Producto histórico"}</h3>
-                    <p>
-                      {i.dose} {i.unit}
-                    </p>
-                    {p?.ingredient && <small>{p.ingredient}</small>}
-                    <DoseCalculator dose={i.dose} unit={i.unit} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {editing && (
-            <button
-              className="button secondary full-width"
-              onClick={() => {
-                setActivity(inputs);
-                setInputs(null);
-              }}
-            >
-              <Icon name="plus" />
-              Editar insumos
             </button>
           )}
         </Sheet>
@@ -1978,7 +1974,7 @@ function ExecutionSheet({
                   <span>
                     {i.dose} {i.unit}
                   </span>
-                  <DoseCalculator dose={i.dose} unit={i.unit} />
+                  {isSpray(a) && <DoseCalculator dose={i.dose} unit={i.unit} />}
                 </div>
               ))}
             </details>
