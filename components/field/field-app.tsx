@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { addDays, daysBetween } from "@/lib/domain/schedule";
+import { PlanBoard } from "./plan-board";
+import { describeTiming, planConfig } from "@/lib/field/timing";
 import {
   ActivityAdmin,
   AdoptionPanel,
@@ -767,7 +769,7 @@ function PlanView({
   const [inputs, setInputs] = useState<PlanActivity | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [menu, setMenu] = useState<string | null>(null);
+  const [detail, setDetail] = useState<PlanActivity | null>(null);
   if (!plan || !draft)
     return (
       <Empty title="No encontramos este plan">
@@ -790,6 +792,7 @@ function PlanView({
         familyId: draft.familyId,
         name: draft.name,
         activities: draft.activities,
+        config: planConfig(draft.config),
       });
       notify("Plan listo para usar");
       router.push(`/planes/${id}`);
@@ -832,6 +835,39 @@ function PlanView({
               maxLength={120}
             />
           </label>
+          <details className="editor-section">
+            <summary>Etapas y cosecha del plan</summary>
+            <p className="small-text">
+              Sólo deciden qué se ve por defecto en cada etapa; no mueven labores.
+            </p>
+            <div className="form-pair">
+              {(
+                [
+                  ["prepStart", "Preparación desde (D−)", -1],
+                  ["engStart", "Engrosamiento desde (D+)", 1],
+                  ["harvest", "Cosecha prevista (D+)", 1],
+                ] as const
+              ).map(([key, label, sign]) => {
+                const c = planConfig(draft.config);
+                return (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      value={Math.abs(c[key])}
+                      onChange={(e) => {
+                        const v = Math.abs(Number(e.target.value) || 0);
+                        if (!v) return;
+                        setDraft({ ...draft, config: { ...c, [key]: sign * v } });
+                      }}
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          </details>
           <p className="small-text">
             Al guardar se crea una nueva versión. Los lotes conservan su
             programa.
@@ -868,98 +904,26 @@ function PlanView({
           {error}
         </p>
       )}
-      <Timeline
+      <PlanBoard
         activities={editing ? draft.activities : plan.activities}
-        render={(a) => (
-          <article className="timeline-card">
-            <span className={`activity-symbol phase-${a.phase}`}>
-              <Icon name={activityIcon(a.name)} />
-            </span>
-            <div className="activity-body">
-              <span className="dds-tag">
-                {ddsLabel(a.day)}
-                {a.endDay != null ? ` a ${ddsLabel(a.endDay)}` : ""}
-              </span>
-              <h3>{a.name}</h3>
-              {a.description && (
-                <p className="activity-description">{a.description}</p>
-              )}
-              {a.inputs.length > 0 && (
-                <button
-                  type="button"
-                  className="product-chip"
-                  onClick={() => setInputs(a)}
-                >
-                  <Icon name="bottle" />
-                  {a.inputs.length} insumos
-                </button>
-              )}
-            </div>
-            {editing && (
-              <div className="activity-menu">
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label={`Opciones de ${a.name}`}
-                  aria-expanded={menu === a.id}
-                  onClick={() => setMenu(menu === a.id ? null : a.id)}
-                >
-                  <Icon name="more" />
-                </button>
-                {menu === a.id && (
-                  <div className="menu-panel">
-                    <button
-                      onClick={() => {
-                        setActivity(a);
-                        setMenu(null);
-                      }}
-                    >
-                      <Icon name="edit" />
-                      Editar
-                    </button>
-                    <button
-                      onClick={() => {
-                        setDraft({
-                          ...draft,
-                          activities: [
-                            ...draft.activities,
-                            {
-                              ...structuredClone(a),
-                              id: crypto.randomUUID(),
-                              name: `${a.name} (copia)`,
-                            },
-                          ],
-                        });
-                        setMenu(null);
-                      }}
-                    >
-                      <Icon name="copy" />
-                      Duplicar
-                    </button>
-                    <button
-                      className="danger"
-                      onClick={() => {
-                        if (
-                          window.confirm(`¿Eliminar esta actividad?\n${a.name}`)
-                        )
-                          setDraft({
-                            ...draft,
-                            activities: draft.activities.filter(
-                              (x) => x.id !== a.id,
-                            ),
-                          });
-                        setMenu(null);
-                      }}
-                    >
-                      <Icon name="trash" />
-                      Eliminar
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </article>
-        )}
+        config={planConfig(editing ? draft.config : plan.config)}
+        products={workspace.products}
+        editing={editing}
+        onOpen={(a) => (a.inputs.length ? setInputs(a) : setDetail(a))}
+        onEdit={(a) => setActivity(a)}
+        onDuplicate={(a) =>
+          setDraft({
+            ...draft,
+            activities: [
+              ...draft.activities,
+              { ...structuredClone(a), id: crypto.randomUUID(), name: `${a.name} (copia)` },
+            ],
+          })
+        }
+        onDelete={(a) => {
+          if (window.confirm(`¿Eliminar esta labor del plan?\n${a.name}`))
+            setDraft({ ...draft, activities: draft.activities.filter((x) => x.id !== a.id) });
+        }}
       />
       {editing && (
         <button
@@ -985,6 +949,8 @@ function PlanView({
           activity={activity}
           workspace={workspace}
           mutate={mutate}
+          config={planConfig(draft.config)}
+          activities={draft.activities}
           onClose={() => setActivity(null)}
           onSave={(a) => {
             setDraft({
@@ -994,6 +960,25 @@ function PlanView({
             setActivity(null);
           }}
         />
+      )}
+      {detail && (
+        <Sheet title={detail.name} onClose={() => setDetail(null)}>
+          <p className="time-summary">{describeTiming(detail.day, detail.endDay)}</p>
+          <p className="small-text">{phaseNames[detail.phase]}</p>
+          {detail.description && <p>{detail.description}</p>}
+          {editing && (
+            <button
+              className="button secondary full-width"
+              onClick={() => {
+                setActivity(detail);
+                setDetail(null);
+              }}
+            >
+              <Icon name="edit" />
+              Editar labor
+            </button>
+          )}
+        </Sheet>
       )}
       {inputs && (
         <Sheet title={inputs.name} onClose={() => setInputs(null)}>
@@ -2236,6 +2221,7 @@ function ExtraActivity({
           activity={draft ?? initial}
           workspace={workspace}
           mutate={mutate}
+          timing={false}
           onClose={onClose}
           onSave={(a) => {
             setDraft(a);

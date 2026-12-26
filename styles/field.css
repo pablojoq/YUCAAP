@@ -1948,3 +1948,436 @@ details[open] > summary {
 .adoption-bar span.warn {
   background: var(--amber);
 }
+
+/* Rediseño de Planes: selector temporal, lista y cronograma */
+.plan-board,
+.plan-item,
+.gantt-row {
+  --phase: #66814d;
+  --phase-soft: #edf2e5;
+}
+.plan-item.phase-preparacion,
+.gantt-row.phase-preparacion {
+  --phase: #916e40;
+  --phase-soft: #f3eee4;
+}
+.plan-item.phase-engrosamiento,
+.gantt-row.phase-engrosamiento {
+  --phase: #61785e;
+  --phase-soft: #e9eee5;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 4px;
+  margin: 0 0 0.9rem;
+}
+.segmented button {
+  min-height: 44px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  box-shadow: none;
+}
+.segmented button.on {
+  background: var(--surface);
+  color: var(--green-deep);
+  box-shadow: 0 1px 4px rgba(35, 57, 39, 0.12);
+}
+.chip-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  scrollbar-width: thin;
+}
+.chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.chip.on {
+  border-color: var(--green);
+  background: var(--soft);
+  color: var(--green-deep);
+}
+.time-selector {
+  border: 0;
+  padding: 0;
+  margin: 0.4rem 0 0.6rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.time-selector legend {
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+.time-summary {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background: var(--green-deep);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  font-size: 1.02rem;
+}
+.time-track {
+  position: relative;
+  height: 64px;
+  margin: 0 14px;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.time-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 24px;
+  height: 12px;
+  border-radius: 12px;
+  background: var(--line);
+  overflow: hidden;
+}
+.time-before,
+.time-after,
+.time-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.time-before {
+  left: 0;
+  background: #efe3d3;
+}
+.time-after {
+  right: 0;
+  background: #e1ead6;
+}
+.time-range {
+  background: var(--terra);
+  border-radius: 12px;
+}
+.time-zero {
+  position: absolute;
+  top: 0;
+  height: 48px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--green-deep);
+  font-size: 0;
+}
+.time-zero::before {
+  content: "Siembra";
+  position: absolute;
+  top: -2px;
+  left: 6px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--green-deep);
+  white-space: nowrap;
+}
+.time-tick {
+  position: absolute;
+  top: 44px;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.time-thumb {
+  position: absolute;
+  top: 16px;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 4px solid var(--terra);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  touch-action: none;
+}
+.time-thumb:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+.time-thumb.is-outside {
+  border-style: dashed;
+  opacity: 0.7;
+}
+.time-outside {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--amber);
+}
+.time-steppers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.5rem;
+}
+.time-stepper {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 4px;
+}
+.time-stepper .icon-button {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--green-deep);
+  background: var(--soft);
+}
+.time-stepper label {
+  display: grid;
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin: 0;
+}
+.time-stepper input {
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 2px;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+}
+.scale-row .chip {
+  min-height: 36px;
+  font-size: 0.8rem;
+}
+.editor-section {
+  border-top: 1px solid var(--line);
+  padding-top: 0.6rem;
+}
+.editor-section > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--green);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.sticky-save {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0 0.25rem;
+  background: linear-gradient(to top, var(--surface) 75%, transparent);
+  z-index: 2;
+}
+.stage-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 0.4rem;
+}
+.stage-tabs button {
+  min-height: 48px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.82rem;
+  display: grid;
+  place-items: center;
+  line-height: 1.1;
+  padding: 4px 2px;
+  box-shadow: none;
+}
+.stage-tabs button small {
+  font-weight: 600;
+  opacity: 0.75;
+}
+.stage-tabs button.on {
+  background: var(--green);
+  color: #fff;
+}
+.stage-range {
+  margin: 0 0 0.6rem;
+}
+.period-label {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--terra);
+  margin: 1.1rem 0 0.4rem;
+}
+.plan-item {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--phase);
+  border-radius: 16px;
+  margin-bottom: 0.5rem;
+}
+.plan-item-main {
+  flex: 1;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  padding: 0.75rem;
+  box-shadow: none;
+  min-height: 44px;
+  font-weight: 400;
+}
+.plan-item-text {
+  display: grid;
+  gap: 2px;
+}
+.plan-item-text strong {
+  font-size: 1rem;
+}
+.plan-item-text > span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.plan-item-inputs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.8rem !important;
+  color: var(--green) !important;
+}
+.plan-item-inputs .icon {
+  width: 14px;
+  height: 14px;
+}
+.plan-item-actions {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+.plan-gantt {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0.6rem;
+}
+.gantt-zoom {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+.gantt-zoom .icon-button {
+  font-size: 1.3rem;
+  font-weight: 800;
+  background: var(--soft);
+  color: var(--green-deep);
+}
+.gantt-scroll {
+  overflow-x: auto;
+  padding: 0 6px 4px;
+}
+.gantt-canvas {
+  position: relative;
+  padding-top: 26px;
+  min-height: 60px;
+}
+.gantt-grid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.gantt-grid em {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gantt-grid.zero {
+  width: 2px;
+  background: var(--green-deep);
+}
+.gantt-grid.zero em {
+  color: var(--green-deep);
+  font-weight: 800;
+}
+.gantt-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 40px;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 8px;
+}
+.gantt-row:hover,
+.gantt-row:focus-visible {
+  background: var(--phase-soft);
+}
+.gantt-bar,
+.gantt-dot {
+  position: absolute;
+  top: 13px;
+  height: 14px;
+  background: var(--phase);
+}
+.gantt-bar {
+  border-radius: 7px;
+}
+.gantt-dot {
+  width: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1.5px var(--phase);
+}
+.gantt-label {
+  position: absolute;
+  top: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented button,
+  .chip {
+    transition: none;
+  }
+}
+.scale-caption {
+  flex: none;
+  align-self: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding-right: 2px;
+}
+@media (max-width: 480px) {
+  .stage-tabs button {
+    font-size: 0.74rem;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    padding: 4px 3px;
+  }
+}

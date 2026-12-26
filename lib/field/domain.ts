@@ -70,7 +70,16 @@ export type Plan = {
   version: number;
   name: string;
   activities: PlanActivity[];
+  // 0008 · límites de etapa y cosecha prevista; ausente = valores iniciales.
+  config?: { prepStart: number; engStart: number; harvest: number };
 };
+export const planConfigSchema = z
+  .object({
+    prepStart: z.number().int().min(-730).max(-1),
+    engStart: z.number().int().min(1).max(3650),
+    harvest: z.number().int().min(2).max(3650),
+  })
+  .refine((c) => c.harvest > c.engStart, "La cosecha debe ser después del inicio de engrosamiento.");
 export type Product = {
   id: string;
   name: string;
@@ -157,6 +166,7 @@ export function clonePlan(source: Plan, name: string): Plan {
     familyId: id,
     version: 1,
     name,
+    config: source.config,
     activities: source.activities.map((a) => ({
       ...structuredClone(a),
       id: mapping.get(a.id)!,
@@ -313,6 +323,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     familyId: z.string().min(1),
     name: z.string().trim().min(2).max(120),
     activities: z.array(activitySchema).max(250),
+    config: planConfigSchema.optional(),
   }),
   z.object({
     type: z.literal("createLot"),
@@ -496,6 +507,7 @@ export function applyCommand(
       version,
       name: command.name,
       activities: sortedActivities(structuredClone(command.activities)),
+      config: command.config ?? previous?.config,
     });
   }
   if (command.type === "createLot") {
