@@ -8,6 +8,12 @@ type Farm = {
   organizaciones: { nombre: string };
 };
 type Person = { id: string; nombre: string; rol: string };
+// 0007 · nombres visibles de los roles.
+const roleNames: Record<string, string> = {
+  propietario: "Administrador",
+  tecnico: "Técnico · edita planes",
+  operador: "Miembro · registra labores",
+};
 type Data = {
   members: Farm[];
   invitations: { id: string; nombre: string }[];
@@ -189,10 +195,31 @@ export function FarmAccount({
               <p>
                 {p.nombre}
                 <br />
-                <small>
-                  {p.rol === "propietario" ? "Administrador" : "Miembro"}
-                </small>
+                <small>{roleNames[p.rol] ?? "Miembro"}</small>
               </p>
+              {admin && (
+                <label className="sr-only" htmlFor={`rol-${p.id}`}>
+                  Rol de {p.nombre}
+                </label>
+              )}
+              {admin && (
+                <select
+                  id={`rol-${p.id}`}
+                  value={p.rol}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void act({
+                      action: "role",
+                      farmId: farmId!,
+                      value: `${p.id}:${e.target.value}`,
+                    })
+                  }
+                >
+                  <option value="propietario">Administrador</option>
+                  <option value="tecnico">Técnico</option>
+                  <option value="operador">Miembro</option>
+                </select>
+              )}
               {admin && (
                 <button
                   className="text-button"

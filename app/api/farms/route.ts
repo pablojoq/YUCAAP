@@ -28,6 +28,13 @@ const schema = z.discriminatedUnion("action", [
     value: z.string().uuid(),
   }),
   z.object({
+    action: z.literal("role"),
+    farmId: z.string().uuid(),
+    value: z
+      .string()
+      .regex(/^[0-9a-f-]{36}:(propietario|tecnico|operador)$/i),
+  }),
+  z.object({
     action: z.literal("rename"),
     farmId: z.string().uuid(),
     value: z.string().trim().min(2).max(100),
@@ -183,7 +190,9 @@ export async function POST(request: Request) {
     });
     if (error)
       return fail(
-        "No pudimos realizar el cambio. No se puede retirar al último administrador.",
+        input.action === "role"
+          ? "No pudimos cambiar el rol. La finca necesita al menos un administrador."
+          : "No pudimos realizar el cambio. No se puede retirar al último administrador.",
       );
   }
   if (selected)

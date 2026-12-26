@@ -136,7 +136,8 @@ export type Lot = {
 export type Workspace = {
   actorId: string;
   organizationId: string;
-  owner: boolean;
+  owner: boolean; // administrador
+  planner: boolean; // administrador o técnico (0007)
   demo: boolean;
   plans: Plan[];
   lots: Lot[];
@@ -428,20 +429,17 @@ export type Command = z.infer<typeof commandSchema>;
 
 // El adaptador de demostración ejecuta exactamente las mismas decisiones de dominio.
 // D3 (plan de desarrollo): espejo de la regla de operar_campo en 0005.
-const OWNER_COMMANDS = [
-  "savePlan",
+// 0007 · espejo de los permisos de operar_campo.
+const ADMIN_COMMANDS = [
   "createLot",
   "plantingDate",
-  "decision",
   "editLot",
   "archiveLot",
   "restoreLot",
   "archivePlan",
   "restorePlan",
-  "reschedule",
-  "undoDecision",
-  "removeExtra",
 ];
+const PLANNER_COMMANDS = ["savePlan", "decision", "reschedule", "undoDecision", "removeExtra"];
 const ANNUL_WINDOW_MS = 24 * 3600 * 1000;
 // El autor anula su registro durante 24 horas; el administrador, siempre.
 export function canAnnul(
@@ -455,19 +453,22 @@ export function canAnnul(
   const at = Date.parse(execution.registeredAt ?? "");
   return Number.isFinite(at) && now - at < ANNUL_WINDOW_MS;
 }
-export function isOwnerCommand(workspace: Workspace, command: Command) {
-  if (OWNER_COMMANDS.includes(command.type)) return true;
-  return (
-    command.type === "product" &&
-    workspace.products.some((p) => p.id === command.product.id)
-  );
+export function requiredRole(workspace: Workspace, command: Command) {
+  if (ADMIN_COMMANDS.includes(command.type)) return "admin" as const;
+  if (PLANNER_COMMANDS.includes(command.type)) return "planner" as const;
+  if (command.type === "product" && workspace.products.some((p) => p.id === command.product.id))
+    return "planner" as const;
+  return null;
 }
 export function applyCommand(
   workspace: Workspace,
   command: Command,
 ): Workspace {
-  if (!workspace.owner && isOwnerCommand(workspace, command))
+  const role = requiredRole(workspace, command);
+  if (role === "admin" && !workspace.owner)
     throw new Error("Sólo el administrador de la finca puede hacer este cambio.");
+  if (role === "planner" && !workspace.planner)
+    throw new Error("Sólo el técnico o el administrador de la finca puede hacer este cambio.");
   const state = structuredClone(workspace);
   if (command.type === "savePlan") {
     const previous = state.plans.find((p) => p.id === command.sourceId);

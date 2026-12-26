@@ -78,6 +78,7 @@ export function demoWorkspace(): Workspace {
     actorId: "demo",
     organizationId: "demo",
     owner: true,
+    planner: true,
     demo: true,
     plans: [plan],
     lots,

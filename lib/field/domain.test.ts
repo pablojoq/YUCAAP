@@ -37,6 +37,7 @@ const workspace = (): Workspace => ({
   actorId: "test",
   organizationId: "test",
   owner: true,
+  planner: true,
   demo: true,
   plans: [structuredClone(plan)],
   lots: [],
@@ -264,7 +265,7 @@ describe("calculadora de estañones", () => {
     });
   });
   it("D3: el miembro registra labores pero no planifica", () => {
-    const state = { ...workspace(), owner: false };
+    const state = { ...workspace(), owner: false, planner: false };
     const lot = assignPlan(plan, {
       name: "Lote",
       variety: "Valencia",
@@ -383,5 +384,28 @@ describe("calculadora de estañones", () => {
       const late = setup();
       expect(adoptionMetrics(late.state, "2026-08-30").notRecorded).toBe(3);
     });
+  });
+  it("0007: el técnico planifica pero no administra lotes", () => {
+    const state = { ...workspace(), owner: false, planner: true };
+    const saved = applyCommand(state, {
+      type: "savePlan",
+      clientId: crypto.randomUUID(),
+      sourceId: null,
+      familyId: crypto.randomUUID(),
+      name: "Plan técnico",
+      activities: plan.activities,
+    });
+    expect(saved.plans).toHaveLength(2);
+    expect(() =>
+      applyCommand(state, {
+        type: "createLot",
+        clientId: crypto.randomUUID(),
+        name: "Lote",
+        variety: "Valencia",
+        areaHa: 1,
+        plantingDate: "2026-05-24",
+        planId: plan.id,
+      }),
+    ).toThrow("administrador");
   });
 });
