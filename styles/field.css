@@ -2424,3 +2424,64 @@ details[open] > summary {
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
+.my-name {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.9rem;
+  margin: 0.75rem 0 1.25rem;
+}
+.my-name.needs-name {
+  border: 2px solid var(--amber);
+  background: #fff8ea;
+}
+.member-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  margin-bottom: 0.5rem;
+}
+.member-card.pending {
+  border-style: dashed;
+  background: transparent;
+}
+.member-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.member-who strong {
+  overflow-wrap: anywhere;
+}
+.member-who small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.member-self {
+  color: var(--green);
+  font-weight: 600;
+}
+.member-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.member-controls select {
+  min-height: 44px;
+}
+.member-role {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--green-deep);
+  background: var(--soft);
+  border-radius: 999px;
+  padding: 4px 10px;
+}

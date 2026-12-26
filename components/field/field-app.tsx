@@ -1631,11 +1631,23 @@ function Today({
           timeZone: "America/Costa_Rica",
         }).format(new Date())}
       />
+      {!workspace.demo &&
+        (workspace.members.find((m) => m.id === workspace.actorId)?.name ?? "Persona de la finca") ===
+          "Persona de la finca" && (
+          <p className="notice">
+            Escribe tu nombre para que el equipo sepa quién hizo cada registro.{" "}
+            <Link href="/finca/miembros">Escribir mi nombre</Link>
+          </p>
+        )}
       {!workspace.lots.length ? (
         <Empty title="Tu próxima labor empieza aquí">
-          <Link className="button" href="/finca/nuevo">
-            Crear mi primer lote
-          </Link>
+          {workspace.owner ? (
+            <Link className="button" href="/finca/nuevo">
+              Crear mi primer lote
+            </Link>
+          ) : (
+            <p className="small-text">El administrador de la finca crea los lotes.</p>
+          )}
         </Empty>
       ) : (
         <>
