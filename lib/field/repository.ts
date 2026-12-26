@@ -9,6 +9,7 @@ import {
   type PlanActivity,
   type PlanInput,
   type Execution,
+  planConfigSchema,
 } from "./domain";
 
 // Tipos de filas adaptados explícitamente desde las relaciones existentes de Supabase.
@@ -76,7 +77,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     db
       .from("programas_base")
       .select(
-        "id,nombre,version,familia_id,actividades_base(*,actividad_base_productos(*))",
+        "id,nombre,version,familia_id,configuracion,actividades_base(*,actividad_base_productos(*))",
       )
       .eq("organizacion_id", org)
       .is("eliminado_en", null)
@@ -123,6 +124,9 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     familyId: text(p.familia_id, text(p.id)),
     name: text(p.nombre),
     version: num(p.version, 1),
+    config: planConfigSchema.safeParse(p.configuracion).success
+      ? planConfigSchema.parse(p.configuracion)
+      : undefined,
     activities: rows(p.actividades_base)
       .filter((a) => !a.eliminado_en)
       .map(activity),

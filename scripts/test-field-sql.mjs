@@ -1145,6 +1145,25 @@ await db.exec("reset role");
 console.log(
   "SQL 0007 OK: repetible; sólo el administrador cambia roles; rol inválido rechazado; nunca sin administrador; el técnico versiona planes, edita insumos y mueve fechas, pero no administra lotes ni archiva planes; al volver a miembro pierde la planificación.",
 );
+// 0008: etapas configurables del plan, heredadas entre versiones.
+await db.exec("reset role");
+const migration8 = readFileSync("supabase/migrations/0008_plan_stages.sql", "utf8");
+await db.exec(migration8);
+await db.exec(migration8);
+await db.exec("set role authenticated");
+const latestD = async () => (await asRoot("select id, configuracion from programas_base where familia_id=$1 order by version desc limit 1", [planD]))[0];
+let before8 = await latestD();
+assert.equal(before8.configuracion, null, "planes existentes quedan sin configuración");
+const config = { prepStart: -45, engStart: 181, harvest: 360 };
+await callD(adminD, { ...saveD, clientId: crypto.randomUUID(), sourceId: before8.id, config });
+let after8 = await latestD();
+assert.deepEqual(after8.configuracion, config);
+await callD(adminD, { ...saveD, clientId: crypto.randomUUID(), sourceId: after8.id });
+assert.deepEqual((await latestD()).configuracion, config, "la siguiente versión hereda la configuración");
+await callD(adminD, { ...saveD, clientId: crypto.randomUUID(), sourceId: (await latestD()).id, config: { prepStart: 5, engStart: 181, harvest: 100 } });
+assert.deepEqual((await latestD()).configuracion, config, "una configuración inválida no reemplaza la anterior");
+await db.exec("reset role");
+console.log("SQL 0008 OK: repetible; planes existentes intactos; configuración guardada, heredada entre versiones y validada.");
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

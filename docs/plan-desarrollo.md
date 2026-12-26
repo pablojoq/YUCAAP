@@ -75,7 +75,7 @@ Pendiente, lo hace Pablo:
 
 Nota: la segunda migración `0002` no se renumera (los archivos se aplican a mano en el
 SQL Editor y ya se aplicaron). Orden: 0001 → 0002_repair_api_grants → 0002_simple_field_capture
-→ 0003 → 0004 → 0005 → 0006.
+→ 0003 → 0004 → 0005 → 0006 → 0007 → 0008.
 
 **Criterio de salida:** app publicada en HTTPS con 0005 aplicada; recuperación de contraseña
 probada con correo real; consulta directa como miembro no devuelve costos.

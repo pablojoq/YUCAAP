@@ -14,6 +14,8 @@ import {
 } from "@/lib/field/domain";
 import { Sheet } from "./sheet";
 import { Icon } from "./icon";
+import { TimeSelector } from "./time-selector";
+import { DEFAULT_CONFIG, type PlanConfig } from "@/lib/field/timing";
 export type Mutate = (command: Command) => Promise<string>;
 const unitBasis = (unit: string): PlanInput["basis"] =>
   unit.includes("planta")
@@ -260,12 +262,18 @@ export function ActivityEditor({
   mutate,
   onSave,
   onClose,
+  config = DEFAULT_CONFIG,
+  activities = [],
+  timing = true,
 }: {
   activity: PlanActivity;
   workspace: Workspace;
   mutate: Mutate;
   onSave: (a: PlanActivity) => void;
   onClose: () => void;
+  config?: PlanConfig;
+  activities?: Pick<PlanActivity, "day" | "endDay">[];
+  timing?: boolean; // falso en actividades adicionales: la fecha la da el registro
 }) {
   const [draft, setDraft] = useState(structuredClone(activity));
   const [hasInputs, setHasInputs] = useState(!!activity.inputs.length);
@@ -330,7 +338,7 @@ export function ActivityEditor({
           </div>
         </fieldset>
         <label>
-          Nombre de la actividad
+          Nombre de la labor
           <input
             autoFocus
             required
@@ -341,51 +349,29 @@ export function ActivityEditor({
             placeholder="Ej. Fertilización al suelo 1"
           />
         </label>
-        <label>
-          Días desde la siembra (DDS)
-          <input
-            type="number"
-            inputMode="numeric"
-            required
-            min="-730"
-            max="3650"
-            value={draft.day}
-            onChange={(e) =>
-              setDraft({ ...draft, day: Number(e.target.value) })
-            }
+        {timing && (
+          <TimeSelector
+            value={{ day: draft.day, endDay: draft.endDay }}
+            onChange={(v) => setDraft({ ...draft, day: v.day, endDay: v.endDay })}
+            phase={draft.phase}
+            config={config}
+            activities={activities}
           />
-          <small>Antes de sembrar: −30 · Siembra: 0 · Después: 24</small>
-        </label>
-        <details open={draft.endDay != null}>
-          <summary>Definir una ventana de días</summary>
+        )}
+        <details className="editor-section" open={!!draft.description}>
+          <summary>Descripción</summary>
           <label>
-            Hasta el día
+            <span className="sr-only">Descripción breve</span>
             <input
-              type="number"
-              min={draft.day}
-              max="3650"
-              value={draft.endDay ?? ""}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  endDay:
-                    e.target.value === "" ? undefined : Number(e.target.value),
-                })
-              }
+              maxLength={500}
+              value={draft.description}
+              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              placeholder="Una indicación corta"
             />
           </label>
         </details>
-        <label>
-          Descripción breve
-          <input
-            maxLength={500}
-            value={draft.description}
-            onChange={(e) =>
-              setDraft({ ...draft, description: e.target.value })
-            }
-            placeholder="Una indicación corta"
-          />
-        </label>
+        <details className="editor-section" open={hasInputs}>
+          <summary>Insumos{draft.inputs.length ? ` (${draft.inputs.length})` : ""}</summary>
         <fieldset>
           <legend>¿Requiere insumos?</legend>
           <div className="choice-row">
@@ -488,14 +474,54 @@ export function ActivityEditor({
             </button>
           </div>
         )}
+        </details>
+        {timing && (
+          <details className="editor-section">
+            <summary>Ajustes</summary>
+            {draft.endDay == null && (
+              <div className="form-pair">
+                <label>
+                  Tolerancia antes (días)
+                  <input
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={draft.before}
+                    onChange={(e) => setDraft({ ...draft, before: Math.max(0, Number(e.target.value) || 0) })}
+                  />
+                </label>
+                <label>
+                  Tolerancia después (días)
+                  <input
+                    type="number"
+                    min="0"
+                    inputMode="numeric"
+                    value={draft.after}
+                    onChange={(e) => setDraft({ ...draft, after: Math.max(0, Number(e.target.value) || 0) })}
+                  />
+                </label>
+              </div>
+            )}
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={draft.mandatory}
+                onChange={(e) => setDraft({ ...draft, mandatory: e.target.checked })}
+              />
+              Labor obligatoria (cuenta en el cumplimiento)
+            </label>
+          </details>
+        )}
         {error && (
           <p className="form-error" role="alert">
             {error}
           </p>
         )}
-        <button type="submit" className="full-width">
-          Guardar actividad
-        </button>
+        <div className="sticky-save">
+          <button type="submit" className="full-width">
+            Guardar labor
+          </button>
+        </div>
       </form>
       {picker && (
         <ProductPicker
