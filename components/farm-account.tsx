@@ -7,7 +7,8 @@ type Farm = {
   rol: string;
   organizaciones: { nombre: string };
 };
-type Person = { id: string; nombre: string; rol: string };
+type Person = { id: string; nombre: string; rol: string; email?: string };
+const DEFAULT_NAME = "Persona de la finca";
 // 0007 · nombres visibles de los roles.
 const roleNames: Record<string, string> = {
   propietario: "Administrador",
@@ -20,6 +21,8 @@ type Data = {
   people: Person[];
   pending: { id: string; email: string; expira_en: string }[];
   email: string;
+  me?: string;
+  myName?: string;
 };
 export function FarmAccount({
   farmId,
@@ -207,59 +210,82 @@ export function FarmAccount({
         </>
       ) : (
         <>
+          <form
+            className={`grid my-name${data && !data.myName ? " needs-name" : ""}`}
+            action={(f) => void act({ action: "myname", value: String(f.get("myname")) })}
+          >
+            <label>
+              Tu nombre
+              <input
+                name="myname"
+                required
+                minLength={2}
+                maxLength={80}
+                defaultValue={data?.myName ?? ""}
+                key={data?.myName ?? ""}
+                placeholder="Ej. Andrey Orozco"
+                autoComplete="name"
+              />
+            </label>
+            <small className="small-text">
+              {data && !data.myName
+                ? "Escríbelo para que el equipo sepa quién hizo cada registro."
+                : "Así te ve el equipo en los registros."}
+            </small>
+            <button disabled={busy}>Guardar mi nombre</button>
+          </form>
           <h2>Miembros · {data?.people.length ?? 0} personas</h2>
-          {data?.people.map((p) => (
-            <div className="row-between" key={p.id}>
-              <p>
-                {p.nombre}
-                <br />
-                <small>{roleNames[p.rol] ?? "Miembro"}</small>
-              </p>
-              {admin && (
-                <label className="sr-only" htmlFor={`rol-${p.id}`}>
-                  Rol de {p.nombre}
-                </label>
-              )}
-              {admin && (
-                <select
-                  id={`rol-${p.id}`}
-                  value={p.rol}
-                  disabled={busy}
-                  onChange={(e) =>
-                    void act({
-                      action: "role",
-                      farmId: farmId!,
-                      value: `${p.id}:${e.target.value}`,
-                    })
-                  }
-                >
-                  <option value="propietario">Administrador</option>
-                  <option value="tecnico">Técnico</option>
-                  <option value="operador">Miembro</option>
-                </select>
-              )}
-              {admin && (
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `¿Retirar el acceso de ${p.nombre}? Sus registros se conservan.`,
-                      )
-                    )
-                      void act({
-                        action: "remove",
-                        farmId: farmId!,
-                        value: p.id,
-                      });
-                  }}
-                >
-                  Retirar acceso
-                </button>
-              )}
-            </div>
-          ))}
+          {data?.people.map((p) => {
+            const self = p.id === data.me;
+            const named = p.nombre && p.nombre !== DEFAULT_NAME;
+            const label = named ? p.nombre : p.email || DEFAULT_NAME;
+            return (
+              <div className="member-card" key={p.id}>
+                <div className="member-who">
+                  <strong>
+                    {label}
+                    {self && <span className="member-self"> (tú)</span>}
+                  </strong>
+                  {named && p.email && <small>{p.email}</small>}
+                  {!named && <small>Todavía no ha escrito su nombre</small>}
+                </div>
+                {admin && !self ? (
+                  <div className="member-controls">
+                    <label>
+                      <span className="sr-only">Rol de {label}</span>
+                      <select
+                        value={p.rol}
+                        disabled={busy}
+                        onChange={(e) =>
+                          void act({
+                            action: "role",
+                            farmId: farmId!,
+                            value: `${p.id}:${e.target.value}`,
+                          })
+                        }
+                      >
+                        <option value="propietario">Administrador</option>
+                        <option value="tecnico">Técnico · edita planes</option>
+                        <option value="operador">Miembro · registra labores</option>
+                      </select>
+                    </label>
+                    <button
+                      className="text-button danger"
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm(`¿Retirar el acceso de ${label}? Sus registros se conservan.`))
+                          void act({ action: "remove", farmId: farmId!, value: p.id });
+                      }}
+                    >
+                      Retirar acceso
+                    </button>
+                  </div>
+                ) : (
+                  <span className="member-role">{roleNames[p.rol] ?? "Miembro"}</span>
+                )}
+              </div>
+            );
+          })}
           {admin && (
             <>
               <form
@@ -279,8 +305,11 @@ export function FarmAccount({
                 <button disabled={busy}>Enviar invitación</button>
               </form>
               {data?.pending.map((i) => (
-                <div key={i.id}>
-                  <p>{i.email} · Invitación pendiente</p>
+                <div className="member-card pending" key={i.id}>
+                  <div className="member-who">
+                    <strong>{i.email}</strong>
+                    <small>Invitación enviada · todavía no la acepta</small>
+                  </div>
                   <button
                     className="text-button"
                     disabled={busy}

@@ -35,6 +35,10 @@ const schema = z.discriminatedUnion("action", [
       .regex(/^[0-9a-f-]{36}:(propietario|tecnico|operador)$/i),
   }),
   z.object({
+    action: z.literal("myname"),
+    value: z.string().trim().min(2).max(80),
+  }),
+  z.object({
     action: z.literal("rename"),
     farmId: z.string().uuid(),
     value: z.string().trim().min(2).max(100),
@@ -70,7 +74,17 @@ export async function GET(request: Request) {
         { error: "Ya no tienes acceso a esta finca." },
         { status: 403 },
       );
-    people = data ?? [];
+    // Correo de cada miembro (ya se comprobó que quien pregunta pertenece a la finca),
+    // para distinguir a quien todavía no ha escrito su nombre.
+    const admin = adminSupabase();
+    people = await Promise.all(
+      ((data ?? []) as { id: string; nombre: string; rol: string }[]).map(
+        async (p) => {
+          const { data: found } = await admin.auth.admin.getUserById(p.id);
+          return { ...p, email: found.user?.email ?? "" };
+        },
+      ),
+    );
     const result = await db
       .from("invitaciones_finca")
       .select("id,email,estado,expira_en")
@@ -84,9 +98,25 @@ export async function GET(request: Request) {
       { status: 503 },
     );
   return NextResponse.json(
-    { members, invitations, people, pending, email: user.email },
+    {
+      members,
+      invitations,
+      people,
+      pending,
+      email: user.email,
+      me: user.id,
+      myName: await myName(user.id),
+    },
     { headers: { "Cache-Control": "private, no-store" } },
   );
+}
+async function myName(id: string) {
+  const { data } = await adminSupabase()
+    .from("perfiles")
+    .select("nombre")
+    .eq("id", id)
+    .maybeSingle();
+  return (data?.nombre as string | undefined) ?? "";
 }
 export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin)
@@ -113,6 +143,14 @@ export async function POST(request: Request) {
   const fail = (
     message = "No pudimos guardar el cambio. Revisa tus permisos y vuelve a intentarlo.",
   ) => NextResponse.json({ error: message }, { status: 409 });
+  if (input.action === "myname") {
+    // Cada persona sólo cambia su propio nombre; perfiles no admite escrituras directas.
+    const { error: nameError } = await adminSupabase()
+      .from("perfiles")
+      .upsert({ id: user.id, nombre: input.value });
+    if (nameError) return fail("No pudimos guardar tu nombre.");
+    return NextResponse.json({ message: "Nombre guardado." });
+  }
   let selected: string | undefined;
   if (input.action === "create") {
     const { data, error } = await db.rpc("crear_finca", {
