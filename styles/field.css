@@ -2418,3 +2418,9 @@ details[open] > summary {
   width: 16px;
   height: 16px;
 }
+.detail-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
