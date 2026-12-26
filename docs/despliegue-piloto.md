@@ -17,10 +17,15 @@
 
 ## Trabajos programados
 
-Invocar `GET /api/cron/alerts` con `Authorization: Bearer $CRON_SECRET` a las
-06:00 de `America/Costa_Rica`. La ruta aplica una pausa mínima de siete días
-por actividad. El resumen semanal se programa los lunes cuando los correos
-diarios hayan sido validados con usuarios reales.
+`vercel.json` programa `GET /api/cron/alerts` los lunes a las 12:00 UTC (06:00 en
+Costa Rica). Vercel envía `Authorization: Bearer $CRON_SECRET` automáticamente. En el
+plan Hobby la hora exacta puede variar dentro de esa hora.
+
+La ruta envía **un resumen semanal por persona**, sólo si su finca tiene pendientes:
+labores de los próximos 7 días o en su ventana, atrasadas de los últimos 30 días y el
+número de las más viejas. Nunca incluye labores registradas, «no requeridas» ni lotes
+archivados. Sin pendientes no se envía nada. `?dry=1` devuelve lo que se enviaría sin
+enviar. Para probarla: Vercel → yucaapp → Settings → Cron Jobs → Run.
 
 ## Reversión
 
