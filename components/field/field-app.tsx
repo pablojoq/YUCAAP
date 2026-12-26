@@ -1010,6 +1010,41 @@ function PlanView({
               Editar labor
             </button>
           )}
+          {editing && (
+            <div className="detail-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setDraft({
+                    ...draft,
+                    activities: [
+                      ...draft.activities,
+                      { ...structuredClone(detail), id: crypto.randomUUID(), name: `${detail.name} (copia)` },
+                    ],
+                  });
+                  notify("Labor duplicada");
+                  setDetail(null);
+                }}
+              >
+                <Icon name="copy" />
+                Duplicar
+              </button>
+              <button
+                type="button"
+                className="button secondary danger"
+                onClick={() => {
+                  if (!window.confirm(`¿Eliminar esta labor del plan?\n${detail.name}`)) return;
+                  setDraft({ ...draft, activities: draft.activities.filter((x) => x.id !== detail.id) });
+                  notify("Labor eliminada. Guarda la versión para confirmar.");
+                  setDetail(null);
+                }}
+              >
+                <Icon name="trash" />
+                Eliminar
+              </button>
+            </div>
+          )}
         </Sheet>
       )}
     </>
