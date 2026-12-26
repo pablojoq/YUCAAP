@@ -58,6 +58,7 @@ import {
 } from "@/lib/field/offline";
 import { browserSupabase } from "@/lib/supabase/client";
 import { FarmAccount } from "@/components/farm-account";
+import { DecimalInput, decimalField, parseDecimal } from "./decimal-input";
 import { Icon, activityIcon } from "./icon";
 import { Sheet } from "./sheet";
 import {
@@ -1217,6 +1218,11 @@ function NewLot({
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const areaHa = parseDecimal(f.get("area"));
+    if (!(areaHa != null && areaHa > 0 && areaHa <= 1000)) {
+      setError("Escribe el área en hectáreas, por ejemplo 0,30.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -1225,7 +1231,7 @@ function NewLot({
         clientId: crypto.randomUUID(),
         name: String(f.get("name")),
         variety: String(f.get(other ? "other" : "variety")),
-        areaHa: Number(f.get("area")),
+        areaHa,
         plantingDate: String(f.get("date")),
         planId: String(f.get("plan")),
       });
@@ -1292,14 +1298,10 @@ function NewLot({
             <label>
               Área (hectáreas)
               <input
-                inputMode="decimal"
+                {...decimalField}
                 name="area"
-                type="number"
-                min="0.0001"
-                max="1000"
-                step="any"
                 required
-                placeholder="0.30"
+                placeholder="0,30"
               />
             </label>
           </div>
@@ -2099,26 +2101,10 @@ function ExecutionSheet({
                 <div className="form-pair">
                   <label>
                     Cantidad real
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      inputMode="decimal"
-                      value={i.amount ?? ""}
-                      onChange={(e) =>
-                        setActual(
-                          actual.map((x, k) =>
-                            k === index
-                              ? {
-                                  ...x,
-                                  amount:
-                                    e.target.value === ""
-                                      ? undefined
-                                      : Number(e.target.value),
-                                }
-                              : x,
-                          ),
-                        )
+                    <DecimalInput
+                      value={i.amount}
+                      onValue={(n) =>
+                        setActual(actual.map((x, k) => (k === index ? { ...x, amount: n } : x)))
                       }
                     />
                   </label>
