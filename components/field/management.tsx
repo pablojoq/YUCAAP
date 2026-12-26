@@ -239,7 +239,7 @@ export function ActivityAdmin({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!workspace.owner) return null;
+  if (!workspace.planner) return null;
   const id = () => crypto.randomUUID();
   if (activity.decision !== "ninguna")
     return (
@@ -551,7 +551,7 @@ export function ArchivedList({
 
 // Panel del piloto: responde «¿Andrey registra el mismo día, solo?».
 export function AdoptionPanel({ workspace }: { workspace: Workspace }) {
-  if (!workspace.owner || workspace.demo) return null;
+  if (!workspace.planner || workspace.demo) return null;
   const m = adoptionMetrics(workspace);
   const rows: { label: string; value: string; goal: string; ok: boolean | null; pct: number | null }[] = [
     {

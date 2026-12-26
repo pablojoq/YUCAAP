@@ -477,7 +477,7 @@ function Plans({
   return (
     <>
       <Header title="Planes" eyebrow="La forma de cuidar tu cultivo">
-        {workspace.owner && (
+        {workspace.planner && (
           <Link className="button" href="/planes/nuevo">
             <Icon name="plus" />
             Nuevo plan
@@ -487,7 +487,7 @@ function Plans({
       {!workspace.plans.length ? (
         <Empty icon="plan" title="Todavía no tienes planes">
           <p>Crea tu primer programa de manejo.</p>
-          {workspace.owner && (
+          {workspace.planner && (
             <Link className="button" href="/planes/nuevo">
               Crear plan
             </Link>
@@ -621,8 +621,8 @@ function Catalog({
           title={editing ? "Editar producto" : "Crear producto"}
           onClose={() => setEditing(undefined)}
         >
-          {!workspace.owner && editing ? (
-            <p>La edición del catálogo corresponde al propietario.</p>
+          {!workspace.planner && editing ? (
+            <p>La edición del catálogo corresponde al técnico o al administrador.</p>
           ) : (
             <ProductForm
               product={editing ?? undefined}
@@ -806,7 +806,7 @@ function PlanView({
         back="/planes"
         eyebrow={`Yuca · versión ${plan.version}`}
       >
-        {workspace.owner && !editing && latest && (
+        {workspace.planner && !editing && latest && (
           <button type="button" onClick={() => setEditing(true)}>
             <Icon name="edit" />
             Editar plan
@@ -973,7 +973,7 @@ function PlanView({
       {!plan.activities.length && !editing && (
         <Empty icon="plan" title="Tu plan comienza aquí">
           <p>Agrega la primera labor del cultivo.</p>
-          {workspace.owner && (
+          {workspace.planner && (
             <button onClick={() => setEditing(true)}>
               Agregar actividades
             </button>
@@ -1948,7 +1948,7 @@ function ExecutionSheet({
               >
                 No se hizo todavía
               </button>
-              {workspace.owner && (
+              {workspace.planner && (
               <button
                 className="text-button"
                 disabled={busy || reason.trim().length < 2}

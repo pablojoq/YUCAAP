@@ -132,6 +132,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     organizationId: org,
     // D3: sólo el administrador planifica. La base de datos lo vuelve a validar.
     owner: member.rol === "propietario",
+    planner: member.rol === "propietario" || member.rol === "tecnico",
     demo: false,
     members: rows(members.data).map((m) => ({
       id: text(m.id),

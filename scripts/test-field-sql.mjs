@@ -1103,6 +1103,48 @@ await db.exec("reset role");
 console.log(
   "SQL 0006 OK: repetible; registro directo, indirecto y de otra persona con duración y hora de captura; anular propio 24 h y administrador siempre; reprogramar con bitácora; revertir no requerida; quitar adicional; editar, archivar y restaurar lotes y planes sin perder historia; motivos obligatorios; permisos.",
 );
+// 0007: rol técnico y cambio de roles. Finca D y lote E (secciones anteriores).
+await db.exec("reset role");
+const migration7 = readFileSync("supabase/migrations/0007_roles_tecnico.sql", "utf8");
+await db.exec(migration7);
+await db.exec(migration7);
+await db.exec("set role authenticated");
+const setRole = async (actor, user, role) => {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [actor]);
+  await db.query("select administrar_finca($1,'role',$2)", [farmD, `${user}:${role}`]);
+};
+await assert.rejects(setRole(memberD, memberD, "propietario"), /Acceso requerido/);
+await assert.rejects(setRole(adminD, memberD, "jefe"), /Rol inválido/);
+await assert.rejects(setRole(adminD, adminD, "operador"), /Último administrador/);
+await setRole(adminD, memberD, "tecnico");
+assert.equal((await asRoot("select rol::text r from miembros_organizacion where organizacion_id=$1 and usuario_id=$2", [farmD, memberD]))[0].r, "tecnico");
+// El técnico planifica: versiona el plan, edita insumos existentes, mueve fechas.
+const tecPlan = await callD(memberD, { ...saveD, clientId: crypto.randomUUID(), sourceId: (await asRoot("select id from programas_base where familia_id=$1 order by version desc limit 1", [planD]))[0].id });
+assert.ok(tecPlan.version >= 3);
+await callD(memberD, { ...productCommandD, clientId: crypto.randomUUID(), product: { ...productCommandD.product, dose: 250 } });
+const freeActivity = (await asRoot("select id, fecha_programada::text d from actividades_planificadas a where lote_id=$1 and eliminado_en is null and origen='programa_base' and not exists(select 1 from actividades_ejecutadas e where e.planificada_id=a.id and e.eliminado_en is null) limit 1", [lotE]))[0];
+await callD(memberD, { type: "reschedule", clientId: crypto.randomUUID(), lotId: lotE, activityId: freeActivity.id, date: "2026-08-01", expectedDate: freeActivity.d, reason: "Recomendación técnica" });
+// …pero no administra lotes ni archiva planes completos.
+for (const command of [
+  { type: "editLot", lotId: lotE, name: "X lote", variety: "V", areaHa: 1 },
+  { type: "archiveLot", lotId: lotE, reason: "No" },
+  { type: "archivePlan", familyId: planD, reason: "No" },
+  { ...lotCommandD },
+])
+  await assert.rejects(callD(memberD, { ...command, clientId: crypto.randomUUID() }), /Acción del propietario/);
+// De vuelta a miembro: ya no planifica.
+await setRole(adminD, memberD, "operador");
+await assert.rejects(callD(memberD, { ...saveD, clientId: crypto.randomUUID(), sourceId: tecPlan.id }), /técnico o administrador/);
+// Con dos administradores, uno puede pasar a técnico.
+await setRole(adminD, memberD, "propietario");
+await setRole(memberD, adminD, "tecnico");
+await assert.rejects(setRole(memberD, memberD, "operador"), /Último administrador/);
+await setRole(memberD, adminD, "propietario");
+await setRole(adminD, memberD, "operador");
+await db.exec("reset role");
+console.log(
+  "SQL 0007 OK: repetible; sólo el administrador cambia roles; rol inválido rechazado; nunca sin administrador; el técnico versiona planes, edita insumos y mueve fechas, pero no administra lotes ni archiva planes; al volver a miembro pierde la planificación.",
+);
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",
