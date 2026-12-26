@@ -1124,6 +1124,9 @@ function Farm({
         )}
       </Header>
       {!workspace.demo && <p><a className="text-button" href="/finca/miembros">Miembros y cuenta de la finca</a></p>}
+      {!workspace.owner && (
+        <p className="small-text">Solo el administrador de la finca crea y edita lotes.</p>
+      )}
       <AdoptionPanel workspace={workspace} />
       {workspace.lots.length ? (
         <div className="lot-grid">

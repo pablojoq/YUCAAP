@@ -142,13 +142,31 @@ export function FarmAccount({
               </button>
             </p>
           ))}
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => setCreating(!creating)}
-          >
-            Crear una finca
-          </button>
+          {data?.members.length ? (
+            <details className="editor-section">
+              <summary>Crear una finca nueva</summary>
+              <p className="notice">
+                Esto crea una finca aparte y vacía, con sus propios lotes y
+                miembros. Para agregar un lote a tu finca, entra a ella y usa
+                «Nuevo lote» (solo el administrador).
+              </p>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => setCreating(!creating)}
+              >
+                Sí, crear otra finca
+              </button>
+            </details>
+          ) : (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => setCreating(!creating)}
+            >
+              Crear una finca
+            </button>
+          )}
           {!data?.invitations.length && (
             <details>
               <summary>Unirme a una finca</summary>
@@ -323,7 +341,7 @@ export function FarmAccount({
                 location.assign("/bienvenida?elegir=1");
               }}
             >
-              Cambiar de finca o ver invitaciones
+              Mis fincas e invitaciones
             </a>
           </p>
         </>
