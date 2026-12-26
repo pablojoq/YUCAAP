@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   activitySchema,
+  adoptionMetrics,
   applyCommand,
+  canAnnul,
   assignPlan,
   clonePlan,
   dateDifference,
@@ -39,6 +41,9 @@ const workspace = (): Workspace => ({
   plans: [structuredClone(plan)],
   lots: [],
   products: [],
+  members: [],
+  archivedLots: [],
+  archivedPlans: [],
   loadedAt: "",
 });
 describe("Plan → Lote → Ejecución", () => {
@@ -304,5 +309,79 @@ describe("calculadora de estañones", () => {
   it("no mezcla unidades ni convierte g/planta a tanque", () => {
     expect(tankDoses(12, "g/planta")).toBeNull();
     expect(tankDoses(NaN, "L/ha")).toBeNull();
+  });
+  describe("0006 · gestión y medición", () => {
+    const setup = () => {
+      const state = workspace();
+      const lot = assignPlan(plan, {
+        name: "Lote",
+        variety: "Valencia",
+        areaHa: 0.3,
+        plantingDate: "2026-05-24",
+      });
+      state.lots.push(lot);
+      return { state, lot };
+    };
+    const id = () => crypto.randomUUID();
+    it("archiva y restaura lotes y planes en la demostración", () => {
+      const { state, lot } = setup();
+      let next = applyCommand(state, { type: "archiveLot", clientId: id(), lotId: lot.id, reason: "Fin de ciclo" });
+      expect(next.lots).toHaveLength(0);
+      expect(next.archivedLots[0]).toMatchObject({ id: lot.id, reason: "Fin de ciclo" });
+      next = applyCommand(next, { type: "restoreLot", clientId: id(), lotId: lot.id });
+      expect(next.lots[0].id).toBe(lot.id);
+      next = applyCommand(next, { type: "archivePlan", clientId: id(), familyId: plan.familyId, reason: "Viejo" });
+      expect(next.plans).toHaveLength(0);
+      next = applyCommand(next, { type: "restorePlan", clientId: id(), familyId: plan.familyId });
+      expect(next.plans[0].id).toBe(plan.id);
+    });
+    it("edita el lote, reprograma, revierte y quita adicionales", () => {
+      const { state, lot } = setup();
+      let next = applyCommand(state, { type: "editLot", clientId: id(), lotId: lot.id, name: "Norte", variety: "Señorita", areaHa: 0.5 });
+      expect(next.lots[0]).toMatchObject({ name: "Norte", variety: "Señorita", areaHa: 0.5 });
+      const target = next.lots[0].activities[2];
+      next = applyCommand(next, { type: "reschedule", clientId: id(), lotId: lot.id, activityId: target.id, date: "2026-06-20", expectedDate: target.date, reason: "Lluvia" });
+      const moved = next.lots[0].activities[2];
+      expect(moved.date).toBe("2026-06-20");
+      expect(moved.originalDate).toBe("2026-06-13");
+      expect(() =>
+        applyCommand(next, { type: "reschedule", clientId: id(), lotId: lot.id, activityId: target.id, date: "2026-06-25", expectedDate: "2026-06-13", reason: "x2" }),
+      ).toThrow("cambió");
+      next = applyCommand(next, { type: "decision", clientId: id(), lotId: lot.id, activityId: target.id, reason: "Sin plaga" });
+      next = applyCommand(next, { type: "undoDecision", clientId: id(), lotId: lot.id, activityId: target.id });
+      expect(next.lots[0].activities[2].decision).toBe("ninguna");
+      const extra = id();
+      next = applyCommand(next, { type: "extra", clientId: extra, lotId: lot.id, activity: activity(40, "Riego"), execution: { id: id(), date: "2026-07-01", outcome: "completa", note: "", inputs: [] } });
+      expect(() => applyCommand(next, { type: "removeExtra", clientId: id(), lotId: lot.id, activityId: target.id, reason: "No" })).toThrow("adicionales");
+      next = applyCommand(next, { type: "removeExtra", clientId: id(), lotId: lot.id, activityId: extra, reason: "Duplicada" });
+      expect(next.lots[0].activities.some((a) => a.id === extra)).toBe(false);
+    });
+    it("el miembro anula sólo lo suyo durante 24 horas", () => {
+      const now = Date.parse("2026-06-15T12:00:00Z");
+      const member = { ...workspace(), owner: false, actorId: "andrey" };
+      const mine = { id: "e1", date: "2026-06-15", outcome: "completa" as const, note: "", inputs: [], registeredBy: "andrey", registeredAt: "2026-06-15T08:00:00Z" };
+      expect(canAnnul(member, mine, now)).toBe(true);
+      expect(canAnnul(member, { ...mine, registeredAt: "2026-06-14T10:00:00Z" }, now)).toBe(false);
+      expect(canAnnul(member, { ...mine, registeredBy: "pablo" }, now)).toBe(false);
+      expect(canAnnul({ ...member, owner: true }, { ...mine, registeredBy: "pablo", registeredAt: "2026-01-01T00:00:00Z" }, now)).toBe(true);
+    });
+    it("anular el único registro de una adicional la quita", () => {
+      const { state, lot } = setup();
+      const extra = id(), execution = id();
+      let next = applyCommand(state, { type: "extra", clientId: extra, lotId: lot.id, activity: activity(40, "Riego"), execution: { id: execution, date: "2026-07-01", outcome: "completa", note: "", inputs: [] } });
+      next = applyCommand(next, { type: "annul", clientId: id(), lotId: lot.id, activityId: extra, executionId: execution, reason: "Error" });
+      expect(next.lots[0].activities.some((a) => a.id === extra)).toBe(false);
+    });
+    it("calcula adopción: directos, a tiempo, mediana y sin registrar", () => {
+      const { state, lot } = setup();
+      const base = { outcome: "completa" as const, note: "", inputs: [] };
+      lot.activities[0].executions.push({ ...base, id: "a", date: "2026-06-10", registeredAt: "2026-06-10T15:00:00Z", capturedAt: "2026-06-10T14:00:00Z", durationSec: 40 });
+      lot.activities[1].executions.push({ ...base, id: "b", date: "2026-06-10", registeredAt: "2026-06-13T15:00:00Z", indirect: true, durationSec: 80 });
+      lot.activities[2].executions.push({ ...base, id: "c", date: "2026-06-12", registeredAt: "2026-06-12T09:00:00Z", capturedAt: "2026-06-11T22:00:00Z", durationSec: 60 });
+      const m = adoptionMetrics(state, "2026-06-20");
+      expect(m).toMatchObject({ total: 3, directPct: 67, onTimePct: 67, medianSec: 60, measured: 3, notRecorded: 0 });
+      const late = setup();
+      expect(adoptionMetrics(late.state, "2026-08-30").notRecorded).toBe(3);
+    });
   });
 });

@@ -964,6 +964,145 @@ await db.exec("reset role");
 console.log(
   "SQL 0005 OK: repetible; miembro registra labores, productos nuevos y adicionales; sólo el administrador planifica, crea lotes, decide «no requerida» y edita productos; ninguna lectura de costos por la API; columnas del repositorio disponibles.",
 );
+// 0006: medición del piloto y gestión de lotes y planes. Finca D (de la sección 0005).
+await db.exec("reset role");
+const migration6 = readFileSync(
+  "supabase/migrations/0006_pilot_measurement_management.sql",
+  "utf8",
+);
+await db.exec(migration6);
+await db.exec(migration6);
+await db.exec("set role authenticated");
+const lotE = crypto.randomUUID();
+const snapshotE = activitiesD.map((a, i) => ({
+  ...a,
+  id: crypto.randomUUID(),
+  date: dates[i],
+  originalDate: dates[i],
+  quantities: [],
+}));
+await callD(adminD, {
+  ...lotCommandD,
+  clientId: lotE,
+  name: "Lote E",
+  lotSnapshot: { activities: snapshotE },
+});
+const asRoot = async (sql, params = []) => {
+  await db.exec("reset role");
+  const r = await db.query(sql, params);
+  await db.exec("set role authenticated");
+  return r.rows;
+};
+const exec = (actor, activityId, extra = {}) => {
+  const id = crypto.randomUUID();
+  return callD(actor, {
+    type: "execute",
+    clientId: crypto.randomUUID(),
+    lotId: lotE,
+    activityId,
+    execution: { id, date: "2026-05-24", outcome: "completa", note: "", inputs: [], ...extra },
+  }).then(() => id);
+};
+// Directo: el miembro registra lo suyo, con duración y hora de captura.
+const captured = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+const directId = await exec(memberD, snapshotE[0].id, { durationSec: 47.4, capturedAt: captured });
+let [row] = await asRoot(
+  "select responsable_id,registrado_por,registro_indirecto,duracion_registro_seg,capturado_en from actividades_ejecutadas where id=$1",
+  [directId],
+);
+assert.equal(row.responsable_id, memberD);
+assert.equal(row.registro_indirecto, false);
+assert.equal(row.duracion_registro_seg, 47);
+assert.equal(new Date(row.capturado_en).toISOString(), captured);
+// Indirecto: el administrador registra lo que hizo el miembro.
+const indirectId = await exec(adminD, snapshotE[1].id, { responsibleId: memberD, capturedAt: "2099-01-01T00:00:00Z" });
+[row] = await asRoot("select responsable_id,registro_indirecto,capturado_en from actividades_ejecutadas where id=$1", [indirectId]);
+assert.equal(row.responsable_id, memberD);
+assert.equal(row.registro_indirecto, true);
+assert.ok(Math.abs(new Date(row.capturado_en) - Date.now()) < 60_000, "hora de captura futura se reemplaza por ahora");
+// Otra persona que no usa la app.
+const extraOther = crypto.randomUUID();
+await callD(memberD, {
+  type: "extra",
+  clientId: extraOther,
+  lotId: lotE,
+  activity: { ...activitiesD[2], name: "Chapia" },
+  execution: { id: crypto.randomUUID(), date: "2026-06-01", outcome: "completa", note: "", inputs: [], responsibleId: null, reportedBy: "Juan (peón)" },
+});
+[row] = await asRoot("select responsable_id,reportado_por,registro_indirecto from actividades_ejecutadas where planificada_id=$1", [extraOther]);
+assert.equal(row.responsable_id, null);
+assert.equal(row.reportado_por, "Juan (peón)");
+assert.equal(row.registro_indirecto, false);
+await assert.rejects(
+  exec(adminD, snapshotE[2].id, { responsibleId: outsider }),
+  /Responsable ajeno/,
+);
+// Anular: el autor durante 24 h; nunca lo ajeno; el administrador siempre.
+const annul = (actor, activityId, executionId, reason = "Error de registro") =>
+  callD(actor, { type: "annul", clientId: crypto.randomUUID(), lotId: lotE, activityId, executionId, reason });
+await assert.rejects(annul(memberD, snapshotE[1].id, indirectId), /24 horas/);
+await assert.rejects(annul(memberD, snapshotE[0].id, directId, " "), /Motivo requerido/);
+await asRoot("update actividades_ejecutadas set fecha_registro=now()-interval '25 hours' where id=$1", [directId]);
+await assert.rejects(annul(memberD, snapshotE[0].id, directId), /24 horas/);
+await annul(adminD, snapshotE[0].id, directId);
+[row] = await asRoot("select eliminado_en is not null as gone, anulado_por, anulado_motivo from actividades_ejecutadas where id=$1", [directId]);
+assert.deepEqual(row, { gone: true, anulado_por: adminD, anulado_motivo: "Error de registro" });
+const ownId = await exec(memberD, snapshotE[0].id);
+await annul(memberD, snapshotE[0].id, ownId);
+// Anular el único registro de una actividad adicional la quita del lote.
+const [{ id: otherExec }] = await asRoot("select id from actividades_ejecutadas where planificada_id=$1", [extraOther]);
+await annul(memberD, extraOther, otherExec);
+[row] = await asRoot("select eliminado_en is not null as gone from actividades_planificadas where id=$1", [extraOther]);
+assert.equal(row.gone, true);
+// Reprogramar una actividad (sólo administrador, con motivo y bitácora).
+const reschedule = (actor, extra = {}) =>
+  callD(actor, { type: "reschedule", clientId: crypto.randomUUID(), lotId: lotE, activityId: snapshotE[2].id, date: "2026-06-20", expectedDate: dates[2], reason: "Lluvia", ...extra });
+await assert.rejects(reschedule(memberD), /Acción del propietario/);
+await assert.rejects(reschedule(adminD, { date: dates[2] }), /fecha diferente/);
+await assert.rejects(reschedule(adminD, { expectedDate: "2026-01-01" }), /La fecha cambió/);
+await reschedule(adminD);
+[row] = await asRoot("select fecha_programada::text d, fecha_objetivo_original::text o from actividades_planificadas where id=$1", [snapshotE[2].id]);
+assert.deepEqual(row, { d: "2026-06-20", o: dates[2] });
+assert.equal((await asRoot("select count(*)::int n from reprogramaciones where planificada_id=$1 and motivo='Lluvia'", [snapshotE[2].id]))[0].n, 1);
+// Revertir «no requerida».
+await callD(adminD, { type: "decision", clientId: crypto.randomUUID(), lotId: lotE, activityId: snapshotE[2].id, reason: "Sin plaga" });
+await assert.rejects(callD(memberD, { type: "undoDecision", clientId: crypto.randomUUID(), lotId: lotE, activityId: snapshotE[2].id }), /Acción del propietario/);
+await callD(adminD, { type: "undoDecision", clientId: crypto.randomUUID(), lotId: lotE, activityId: snapshotE[2].id });
+[row] = await asRoot("select decision::text, decision_motivo from actividades_planificadas where id=$1", [snapshotE[2].id]);
+assert.deepEqual(row, { decision: "ninguna", decision_motivo: null });
+// Quitar una actividad adicional (administrador).
+const extraAdmin = crypto.randomUUID();
+await callD(adminD, { type: "extra", clientId: extraAdmin, lotId: lotE, activity: { ...activitiesD[2], name: "Riego" }, execution: { id: crypto.randomUUID(), date: "2026-06-02", outcome: "completa", note: "", inputs: [] } });
+await assert.rejects(callD(adminD, { type: "removeExtra", clientId: crypto.randomUUID(), lotId: lotE, activityId: snapshotE[1].id, reason: "x2" }), /adicionales/);
+await callD(adminD, { type: "removeExtra", clientId: crypto.randomUUID(), lotId: lotE, activityId: extraAdmin, reason: "Duplicada" });
+assert.equal((await asRoot("select count(*)::int n from actividades_ejecutadas where planificada_id=$1 and eliminado_en is null", [extraAdmin]))[0].n, 0);
+// Editar el lote.
+await assert.rejects(callD(memberD, { type: "editLot", clientId: crypto.randomUUID(), lotId: lotE, name: "X", variety: "V", areaHa: 1 }), /Acción del propietario/);
+await callD(adminD, { type: "editLot", clientId: crypto.randomUUID(), lotId: lotE, name: "Lote E norte", variety: "Señorita", areaHa: 0.45 });
+[row] = await asRoot("select nombre, variedad, area_m2::int a from lotes where id=$1", [lotE]);
+assert.deepEqual(row, { nombre: "Lote E norte", variedad: "Señorita", a: 4500 });
+// Archivar y restaurar un lote: archivado no acepta registros y sus datos se conservan.
+const historyBefore = (await asRoot("select count(*)::int n from actividades_ejecutadas where lote_id=$1", [lotE]))[0].n;
+await assert.rejects(callD(memberD, { type: "archiveLot", clientId: crypto.randomUUID(), lotId: lotE, reason: "Fin" }), /Acción del propietario/);
+await assert.rejects(callD(adminD, { type: "archiveLot", clientId: crypto.randomUUID(), lotId: lotE }), /Motivo requerido/);
+await callD(adminD, { type: "archiveLot", clientId: crypto.randomUUID(), lotId: lotE, reason: "Ciclo terminado" });
+await assert.rejects(exec(memberD, snapshotE[2].id), /.+/);
+await callD(adminD, { type: "restoreLot", clientId: crypto.randomUUID(), lotId: lotE });
+assert.equal((await asRoot("select count(*)::int n from actividades_ejecutadas where lote_id=$1", [lotE]))[0].n, historyBefore);
+// Archivar y restaurar un plan completo (todas sus versiones).
+await callD(adminD, { ...saveD, clientId: crypto.randomUUID(), sourceId: planD });
+await callD(adminD, { type: "archivePlan", clientId: crypto.randomUUID(), familyId: planD, reason: "Plan viejo" });
+assert.equal((await asRoot("select count(*)::int n from programas_base where familia_id=$1 and eliminado_en is not null", [planD]))[0].n, 2);
+await assert.rejects(callD(adminD, { ...lotCommandD, clientId: crypto.randomUUID() }), /.+/);
+[row] = await asRoot("select eliminado_en is null as visible from lotes where id=$1", [lotE]);
+assert.equal(row.visible, true, "archivar un plan no toca los lotes que lo usan");
+await callD(adminD, { type: "restorePlan", clientId: crypto.randomUUID(), familyId: planD });
+assert.equal((await asRoot("select count(*)::int n from programas_base where familia_id=$1 and eliminado_en is null", [planD]))[0].n, 2);
+await assert.rejects(callD(adminD, { type: "restorePlan", clientId: crypto.randomUUID(), familyId: planD }), /no encontrado/);
+await db.exec("reset role");
+console.log(
+  "SQL 0006 OK: repetible; registro directo, indirecto y de otra persona con duración y hora de captura; anular propio 24 h y administrador siempre; reprogramar con bitácora; revertir no requerida; quitar adicional; editar, archivar y restaurar lotes y planes sin perder historia; motivos obligatorios; permisos.",
+);
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

@@ -75,23 +75,29 @@ Pendiente, lo hace Pablo:
 
 Nota: la segunda migración `0002` no se renumera (los archivos se aplican a mano en el
 SQL Editor y ya se aplicaron). Orden: 0001 → 0002_repair_api_grants → 0002_simple_field_capture
-→ 0003 → 0004 → 0005.
+→ 0003 → 0004 → 0005 → 0006.
 
 **Criterio de salida:** app publicada en HTTPS con 0005 aplicada; recuperación de contraseña
 probada con correo real; consulta directa como miembro no devuelve costos.
 
-### Fase 1 — Hacer medible el piloto (14–27 dic)
+### Fase 1 — Hacer medible el piloto + gestión (código listo el 25 dic, migración `0006`)
 
-Lo mínimo para que la decisión go/no-go sea posible. Nada más.
+Lo mínimo para que la decisión go/no-go sea posible, más la gestión pedida por Pablo.
 
-- [ ] En el registro: «¿Quién hizo la labor?» con valor por defecto = usuario actual;
-      guardar `responsable_id` y `reportado_por` reales.
-- [ ] Medir duración en el cliente (abrir registro → guardar) y enviarla en el comando;
-      guardar `duracion_registro_seg`.
-- [ ] Enviar `capturado_en` desde el dispositivo; usarlo en el indicador de 24 h.
-- [ ] Panel de adopción para el administrador (últimos 30 días): % directos, % dentro de 24 h,
-      mediana de segundos, vencidas sin registrar >14 días.
-- [ ] Pruebas: unidad para métricas, SQL para los campos nuevos.
+- [x] En el registro: «¿Quién hizo la labor?» (Yo / otro miembro / otra persona sin cuenta);
+      guarda `responsable_id`, `reportado_por` y `registro_indirecto`.
+- [x] Duración del registro medida en el teléfono → `duracion_registro_seg`.
+- [x] `capturado_en` enviado desde el teléfono (también en envíos que esperaron sin señal).
+- [x] Panel de adopción en Finca (administrador, últimos 30 días): % directos, % a tiempo
+      (máx. 1 día), mediana de segundos, vencidas sin registrar >14 días.
+- [x] Gestión (decisión del 25 dic: archivar con restaurar, nada se borra):
+      archivar/restaurar lote y plan completo, editar datos del lote, mover una actividad
+      con motivo, revertir «no requerida», quitar actividad adicional.
+- [x] Anular un registro: el autor durante 24 horas; el administrador siempre.
+- [x] Mensajes de acceso más claros (límite de correos, enlace reemplazado).
+- [x] Pruebas: 68 unitarias, SQL de 0006 (permisos, motivos, historia intacta), recorrido
+      de navegador en demostración.
+- [ ] Pablo: ejecutar `0006` en producción **antes** de unir el PR.
 
 **Criterio de salida:** con dos cuentas de prueba, un registro hecho por el miembro y otro
 hecho por el administrador «a nombre de» el miembro aparecen como directo e indirecto, con
@@ -99,7 +105,7 @@ duración y hora de captura correctas, también tras sincronizar sin señal.
 
 ### Fase 2 — Llevarlo al campo (28 dic – 10 ene)
 
-- [ ] SMTP real (Resend) y plantillas TokenHash (ver `docs/autenticacion-fincas.md`).
+- [x] SMTP real (Resend, `yucaapp@noesis-latam.com`) y plantillas TokenHash (24–25 dic).
 - [ ] Correo diario 06:00 a quien tenga vencidas (la ruta `/api/cron/alerts` existe;
       programarla y validarla con correo real).
 - [ ] Medición de señal E0 en el lote (`docs/E0-conectividad.md`) y decisión documentada.
