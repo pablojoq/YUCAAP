@@ -9,8 +9,9 @@ import {
   type PlanActivity,
   type Product,
 } from "@/lib/field/domain";
-import { ddsLabel } from "@/lib/field/domain";
 import {
+  axisLabel,
+  lowerFirst,
   cycleRange,
   describeTiming,
   periodLabel,
@@ -86,7 +87,7 @@ export function PlanBoard({
         <p className="small-text stage-range">
           {(() => {
             const [a, b] = stageRange(stage, config);
-            return `${phaseNames[stage]}: ${ddsLabel(a)} a ${ddsLabel(b)}${stage === "engrosamiento" ? " (cosecha prevista)" : ""}`;
+            return `${phaseNames[stage]}: ${lowerFirst(describeTiming(a, b))}${stage === "engrosamiento" ? " (fin: cosecha prevista)" : ""}`;
           })()}
         </p>
       )}
@@ -200,7 +201,7 @@ function PlanGantt({
   }, []);
   const lane = Math.round(width * zoom);
   const x = (d: number) => ((d - min) / span) * lane;
-  const step = [7, 15, 30, 60, 90].find((s) => (span / s) * (90 / zoom) <= lane) ?? 120;
+  const step = [7, 14, 30, 60, 90].find((s) => (span / s) * (90 / zoom) <= lane) ?? 120;
   const grid: number[] = [];
   for (let d = Math.ceil(min / step) * step; d <= max; d += step) grid.push(d);
   return (
@@ -210,7 +211,7 @@ function PlanGantt({
           −
         </button>
         <span className="small-text">
-          {ddsLabel(min)} a {ddsLabel(max)} · desliza para moverte
+          {describeTiming(min, max)} · desliza para ver más
         </span>
         <button type="button" className="icon-button" aria-label="Acercar" disabled={zoom >= 8} onClick={() => setZoom((z) => Math.min(8, z * 1.6))}>
           +
@@ -220,7 +221,7 @@ function PlanGantt({
         <div className="gantt-canvas" style={{ width: lane }}>
           {grid.map((d) => (
             <span key={d} className={`gantt-grid${d === 0 ? " zero" : ""}`} style={{ left: x(d) }}>
-              <em>{d === 0 ? "Siembra" : ddsLabel(d)}</em>
+              <em>{axisLabel(d, step)}</em>
             </span>
           ))}
           {min <= 0 && max >= 0 && !grid.includes(0) && (

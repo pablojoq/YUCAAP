@@ -114,6 +114,27 @@ export function periodLabel(day: number): string {
   return `Mes ${Math.ceil(day / 30)}`;
 }
 
+// Etiqueta corta y sin notación técnica para ejes y marcas ("Día 15", "1 mes", "2 semanas antes").
+export function axisLabel(day: number, step: number): string {
+  if (day === 0) return "Siembra";
+  const a = Math.abs(day);
+  const months = step >= 30 && a % 30 === 0 ? a / 30 : null;
+  const weeks = step % 7 === 0 && a % 7 === 0 ? a / 7 : null;
+  if (day > 0) return months ? `${months} ${months === 1 ? "mes" : "meses"}` : `Día ${a}`;
+  if (months) return `${months} ${months === 1 ? "mes" : "meses"} antes`;
+  if (weeks) return `${weeks} sem. antes`;
+  return `${a} días antes`;
+}
+// "Se considera a tiempo…" para una labor de un día con margen antes/después.
+export function marginSentence(day: number, before: number, after: number): string {
+  if (!before && !after) return `Se considera a tiempo sólo ese día; desde el día siguiente aparece como atrasada.`;
+  const phrase = describeTiming(day - before, day + after);
+  return `Se considera a tiempo: ${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}. Después aparece como atrasada.`;
+}
+export function lowerFirst(s: string) {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
 export function clampDay(value: number) {
   return Math.max(-730, Math.min(3650, Math.round(value)));
 }

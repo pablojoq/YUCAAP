@@ -3,7 +3,6 @@
 // Día específico o ventana; la escala sólo cambia lo que se ve, nunca los días.
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Phase, PlanActivity } from "@/lib/field/domain";
-import { ddsLabel } from "@/lib/field/domain";
 import {
   clampDay,
   defaultScale,
@@ -91,7 +90,7 @@ export function TimeSelector({
       aria-valuemin={-730}
       aria-valuemax={3650}
       aria-valuenow={v}
-      aria-valuetext={ddsLabel(v)}
+      aria-valuetext={describeTiming(v)}
       className={`time-thumb${v < min || v > max ? " is-outside" : ""}`}
       style={{ left: `${pct(v)}%` }}
       onKeyDown={(e) => onKey(which, e)}
@@ -175,16 +174,20 @@ export function TimeSelector({
         )}
         {ticks(min, max).map((t) => (
           <span key={t} className="time-tick" style={{ left: `${pct(t)}%` }} aria-hidden="true">
-            {t === 0 ? "D0" : t > 0 ? `+${t}` : t}
+            {t === 0 ? "" : Math.abs(t)}
           </span>
         ))}
         {thumb("start", value.day)}
         {windowMode && thumb("end", end)}
       </div>
+      <div className="time-captions" aria-hidden="true">
+        {min < 0 && <span>◂ Días antes de sembrar</span>}
+        {max > 0 && <span>Días después de sembrar ▸</span>}
+      </div>
       {outside.length > 0 && (
         <p className="time-outside" role="status">
-          {outside.map((v) => ddsLabel(v)).join(" y ")} {outside.length > 1 ? "quedan" : "queda"} fuera de esta vista. La
-          programación no cambia.
+          {outside.map((v) => describeTiming(v)).join(" y ")} {outside.length > 1 ? "quedan" : "queda"} fuera de esta vista.
+          La programación no cambia.
         </p>
       )}
       <div className="time-steppers">
@@ -192,7 +195,7 @@ export function TimeSelector({
         {windowMode && stepper("end", "Hasta", end)}
       </div>
       <div className="chip-row scale-row" role="group" aria-label="Ver en la barra">
-        <span className="scale-caption">Ver en la barra:</span>
+        <span className="scale-caption">Mostrar en la barra:</span>
         {list.map((s) => (
           <button key={s.id} type="button" className={`chip${s.id === scale.id ? " on" : ""}`} aria-pressed={s.id === scale.id} onClick={() => setScaleId(s.id)}>
             {s.label}

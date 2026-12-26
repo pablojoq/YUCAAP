@@ -28,8 +28,15 @@ export const doseUnits = [
   "unidad/planta",
   "L/200L",
   "g/200L",
-  "kg/3000m²",
 ] as const;
+// Forma de aplicación de la labor. La cuenta de estañones sólo aplica a aspersión.
+export const methods = ["aspersion", "drench", "suelo", "otro"] as const;
+export const methodNames: Record<(typeof methods)[number], string> = {
+  aspersion: "Aspersión (estañón)",
+  drench: "Drench",
+  suelo: "Al suelo / al voleo",
+  otro: "Otra",
+};
 export const inputSchema = z.object({
   productId: z.string().min(1),
   dose: z.number().nonnegative().max(1e8),
@@ -57,6 +64,7 @@ export const activitySchema = z
     mandatory: z.boolean().default(true),
     solutionL: z.number().nonnegative().nullable().optional(),
     solutionUnit: z.string().nullable().optional(),
+    method: z.enum(methods).optional(),
   })
   .refine(
     (a) => a.endDay == null || a.endDay >= a.day,
@@ -246,6 +254,11 @@ export function plantingImpact(lot: Lot, date: string, today = todayISO()) {
     };
   });
   return { lot: { ...lot, plantingDate: date, activities }, moved };
+}
+// Sin forma de aplicación elegida, sólo se supone aspersión por el nombre.
+export function isSpray(a: Pick<PlanActivity, "method" | "name">) {
+  if (a.method) return a.method === "aspersion";
+  return /atomiz|aspers|fumig|spray/i.test(a.name);
 }
 export function tankDoses(dose: number, unit: string) {
   const match = unit.match(/^(cc|ml|L|g|kg)\/ha$/);
