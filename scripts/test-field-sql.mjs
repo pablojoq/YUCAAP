@@ -1209,6 +1209,8 @@ await db.query("select set_config('request.jwt.claim.sub',$1,false)", [adminD]);
 assert.equal((await db.query("select count(*)::int n from catalogo_sfe")).rows[0].n, 2, "miembros leen el catálogo");
 await assert.rejects(db.query("insert into catalogo_sfe(id,situacion,marca) values('X','activo','X')"));
 await assert.rejects(db.query("update catalogo_sfe set marca='X'"));
+// Con la privacidad de costos de 0005 (lectura por columnas), la app debe poder leer el vínculo.
+await db.query("select id,nombre_comercial,catalogo_id from productos limit 1");
 const linked = crypto.randomUUID();
 await callD(adminD, { type: "product", clientId: crypto.randomUUID(), product: { id: linked, name: "Producto Uno finca", ingredient: "", category: "Fertilizante", unit: "L", dose: 1, doseUnit: "L/ha", active: true, catalogId: "P-1-1" } });
 assert.equal((await asRoot("select catalogo_id from productos where id=$1", [linked]))[0].catalogo_id, "P-1-1");
