@@ -37,6 +37,9 @@ end $$;
 grant select on public.catalogo_sfe to authenticated;
 
 alter table public.productos add column if not exists catalogo_id text;
+-- 0005 da lectura de productos columna por columna (oculta precios): la columna nueva
+-- necesita su propio permiso o la app no puede leer los productos.
+grant select (catalogo_id) on public.productos to authenticated;
 comment on column public.productos.catalogo_id is 'Ficha del catálogo SFE vinculada (catalogo_sfe.id), opcional.';
 
 -- Definición completa de 0009 con el vínculo al catálogo (0010).
