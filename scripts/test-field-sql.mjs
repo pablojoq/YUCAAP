@@ -1164,6 +1164,38 @@ await callD(adminD, { ...saveD, clientId: crypto.randomUUID(), sourceId: (await 
 assert.deepEqual((await latestD()).configuracion, config, "una configuración inválida no reemplaza la anterior");
 await db.exec("reset role");
 console.log("SQL 0008 OK: repetible; planes existentes intactos; configuración guardada, heredada entre versiones y validada.");
+// 0009: corregir registros con historial.
+await db.exec("reset role");
+const migration9 = readFileSync("supabase/migrations/0009_correct_records.sql", "utf8");
+await db.exec(migration9);
+await db.exec(migration9);
+await db.exec("set role authenticated");
+const live9 = (await asRoot("select e.id, e.planificada_id a, e.registrado_por r, e.fecha_ejecucion::text d from actividades_ejecutadas e where e.lote_id=$1 and e.eliminado_en is null and e.registrado_por=$2 order by e.creado_en limit 1", [lotE, adminD]))[0];
+assert.ok(live9, "hay un registro del administrador para corregir");
+const fix = (actor, execution, extra = {}) => callD(actor, { type: "correct", clientId: crypto.randomUUID(), lotId: lotE, activityId: live9.a, execution, ...extra });
+const base9 = { id: live9.id, date: "2026-06-10", outcome: "parcial", note: "corregido", inputs: [], responsibleId: null, reportedBy: "Ramón" };
+await fix(adminD, base9, { reason: "Fecha equivocada" });
+const row9 = (await asRoot("select fecha_ejecucion::text d, resultado::text o, responsable_id, reportado_por, registro_indirecto, notas from actividades_ejecutadas where id=$1", [live9.id]))[0];
+assert.deepEqual([row9.d, row9.o, row9.responsable_id, row9.reportado_por, row9.registro_indirecto, row9.notas], ["2026-06-10", "parcial", null, "Ramón", true, "corregido"]);
+const log9 = await asRoot("select antes, despues, motivo from correcciones_ejecucion where ejecucion_id=$1", [live9.id]);
+assert.equal(log9.length, 1);
+assert.equal(log9[0].antes.date, live9.d, "guarda la fecha anterior");
+assert.equal(log9[0].despues.date, "2026-06-10");
+assert.equal(log9[0].motivo, "Fecha equivocada");
+await assert.rejects(fix(adminD, { ...base9, date: "2999-01-01" }), /futura/);
+await assert.rejects(fix(memberD, { ...base9, note: "ajeno" }), /24 horas/);
+// El miembro corrige su propio registro reciente.
+const free9 = (await asRoot("select id from actividades_planificadas a where lote_id=$1 and eliminado_en is null and decision='ninguna' and not exists(select 1 from actividades_ejecutadas e where e.planificada_id=a.id and e.eliminado_en is null) limit 1", [lotE]))[0];
+const own9 = crypto.randomUUID();
+await callD(memberD, { type: "execute", clientId: crypto.randomUUID(), lotId: lotE, activityId: free9.id, execution: { id: own9, date: "2026-06-01", outcome: "completa", note: "", inputs: [] } });
+await callD(memberD, { type: "correct", clientId: crypto.randomUUID(), lotId: lotE, activityId: free9.id, execution: { id: own9, date: "2026-05-30", outcome: "completa", note: "", inputs: [], responsibleId: memberD } });
+assert.equal((await asRoot("select fecha_ejecucion::text d from actividades_ejecutadas where id=$1", [own9]))[0].d, "2026-05-30");
+assert.equal((await asRoot("select registro_indirecto from actividades_ejecutadas where id=$1", [own9]))[0].registro_indirecto, false);
+// Las correcciones se leen por miembros de la finca, pero no se escriben directo.
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [memberD]);
+await assert.rejects(db.query("insert into correcciones_ejecucion(organizacion_id,ejecucion_id,usuario_id,antes,despues) values($1,$2,$3,'{}','{}')", [farmD, own9, memberD]));
+await db.exec("reset role");
+console.log("SQL 0009 OK: repetible; corrige fecha, resultado, quién y nota con historial antes/después y motivo; rechaza fechas futuras; miembro sólo lo suyo reciente; historial no editable directo.");
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

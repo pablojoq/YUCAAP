@@ -15,6 +15,7 @@ import {
   type Plan,
   type Workspace,
 } from "./domain";
+import { demoWorkspace } from "./demo";
 const activity = (day: number, name = `Labor ${day}`) =>
   activitySchema.parse({
     id: crypto.randomUUID(),
@@ -407,5 +408,38 @@ describe("calculadora de estañones", () => {
         planId: plan.id,
       }),
     ).toThrow("administrador");
+  });
+});
+
+describe("corregir registros (0009)", () => {
+  it("cambia fecha, resultado y quién, y marca la corrección", () => {
+    let ws = demoWorkspace();
+    const lot = ws.lots[0];
+    const activity = lot.activities.find((a) => a.executions.length)!;
+    const saved = activity.executions[0];
+    ws = applyCommand(ws, {
+      type: "correct", clientId: crypto.randomUUID(), lotId: lot.id, activityId: activity.id,
+      execution: { ...saved, date: "2026-01-02", outcome: "parcial", responsibleId: null, reportedBy: "Ramón" },
+      reason: "fecha equivocada",
+    });
+    const fixed = ws.lots[0].activities.find((a) => a.id === activity.id)!.executions[0];
+    expect(fixed.date).toBe("2026-01-02");
+    expect(fixed.outcome).toBe("parcial");
+    expect(fixed.reportedBy).toBe("Ramón");
+    expect(fixed.correctedAt).toBeTruthy();
+  });
+  it("no acepta fechas futuras ni registros ajenos viejos", () => {
+    const ws = demoWorkspace();
+    const lot = ws.lots[0];
+    const activity = lot.activities.find((a) => a.executions.length)!;
+    const saved = activity.executions[0];
+    expect(() => applyCommand(ws, { type: "correct", clientId: crypto.randomUUID(), lotId: lot.id, activityId: activity.id,
+      execution: { ...saved, date: "2999-01-01" } })).toThrow(/futura/);
+    const member = { ...ws, owner: false, planner: false };
+    const old = { ...saved, registeredBy: "otra", registeredAt: "2020-01-01T00:00:00Z" };
+    member.lots = structuredClone(ws.lots);
+    member.lots[0].activities.find((a) => a.id === activity.id)!.executions[0] = old;
+    expect(() => applyCommand(member, { type: "correct", clientId: crypto.randomUUID(), lotId: lot.id, activityId: activity.id,
+      execution: { ...old, outcome: "parcial" } })).toThrow(/24 horas/);
   });
 });

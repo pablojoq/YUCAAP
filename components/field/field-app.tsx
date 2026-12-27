@@ -28,7 +28,7 @@ import {
   clonePlan,
   commandSchema,
   dateDifference,
-  ddsLabel,
+  canAnnul,
   fieldState,
   isSpray,
   latestExecution,
@@ -1155,7 +1155,7 @@ function Farm({
                     <span />
                   </div>
                   <span className="landscape-label">
-                    {age < 0 ? "Preparación" : ddsLabel(age)}
+                    {age < 0 ? "Preparación" : `Día ${age}`}
                   </span>
                 </div>
                 <div className="lot-card-content">
@@ -1378,7 +1378,10 @@ function LotView({
         eyebrow={`${lot.variety} · ${lot.areaHa.toLocaleString("es-CR")} ha`}
       >
         <span className="large-dds">
-          {ddsLabel(daysBetween(lot.plantingDate))}
+          {(() => {
+            const age = daysBetween(lot.plantingDate);
+            return age < 0 ? `Faltan ${-age} días para sembrar` : age === 0 ? "Día de siembra" : `Día ${age}`;
+          })()}
         </span>
       </Header>
       <div className="lot-context">
@@ -1555,8 +1558,7 @@ function ActivityCard({
       <div className="activity-body">
         <div className="row-wrap">
           <span className="dds-tag">
-            {ddsLabel(a.day)}
-            {a.endDay != null ? ` a ${ddsLabel(a.endDay)}` : ""}
+            {describeTiming(a.day, a.endDay)}
           </span>
           {a.extra && (
             <span className="extra-label">
@@ -1754,6 +1756,19 @@ function ExecutionSheet({
   // 0006 · medición: desde que se abre la hoja hasta guardar, y quién lo hizo.
   const opened = useRef(Date.now());
   const [who, setWho] = useState<Who>({});
+  // 0009 · corrección de un registro guardado.
+  const canCorrect = !!saved && canAnnul(workspace, saved);
+  const correcting = details && canCorrect;
+  const whoOf = (e: Execution): Who =>
+    e.responsibleId === null
+      ? { responsibleId: null, reportedBy: e.reportedBy ?? "" }
+      : (e.responsibleId ?? e.registeredBy ?? workspace.actorId) === workspace.actorId
+        ? {}
+        : { responsibleId: e.responsibleId ?? e.registeredBy };
+  const [fixDate, setFixDate] = useState(existing?.date ?? todayISO());
+  const [fixOutcome, setFixOutcome] = useState<Execution["outcome"]>(existing?.outcome ?? "completa");
+  const [fixWho, setFixWho] = useState<Who>({});
+  const [fixReason, setFixReason] = useState("");
   async function record(outcome: Execution["outcome"], when: string) {
     if (who.responsibleId === null && !who.reportedBy?.trim()) {
       setError("Escribe el nombre de la persona que hizo la labor.");
@@ -1865,12 +1880,23 @@ function ExecutionSheet({
               ))}
             </div>
           )}
+          {saved.correctedAt && (
+            <p className="small-text">Corregido el {shortDate(saved.correctedAt.slice(0, 10))}</p>
+          )}
           <button
             className="button secondary full-width"
-            onClick={() => setDetails(true)}
+            onClick={() => {
+              setFixDate(saved.date);
+              setFixOutcome(saved.outcome);
+              setFixWho(whoOf(saved));
+              setFixReason("");
+              setNote(saved.note);
+              setActual(saved.inputs);
+              setDetails(true);
+            }}
           >
-            <Icon name="plus" />
-            Agregar detalles
+            <Icon name={canCorrect ? "edit" : "plus"} />
+            {canCorrect ? "Corregir o agregar detalles" : "Agregar detalles"}
           </button>
           <button className="text-button full-width" onClick={onClose}>
             Listo
@@ -2044,6 +2070,41 @@ function ExecutionSheet({
         </>
       ) : (
         <div className="field-form">
+          {correcting && saved && (
+            <fieldset className="correct-fields">
+              <legend>Corregir registro</legend>
+              <label>
+                Fecha en que se hizo
+                <input
+                  type="date"
+                  value={fixDate}
+                  max={todayISO()}
+                  onChange={(e) => setFixDate(e.target.value)}
+                />
+              </label>
+              <label>
+                Resultado
+                <select
+                  value={fixOutcome}
+                  onChange={(e) => setFixOutcome(e.target.value as Execution["outcome"])}
+                >
+                  <option value="completa">Completa</option>
+                  <option value="parcial">Avance parcial</option>
+                  <option value="no_realizada">No se realizó</option>
+                </select>
+              </label>
+              <WhoPicker workspace={workspace} value={fixWho} onChange={setFixWho} />
+              <label>
+                Motivo de la corrección (opcional)
+                <input
+                  value={fixReason}
+                  maxLength={300}
+                  placeholder="Ej.: fecha equivocada"
+                  onChange={(e) => setFixReason(e.target.value)}
+                />
+              </label>
+            </fieldset>
+          )}
           <h3>Lo que realmente utilizaste</h3>
           {a.inputs.length > 0 && (
             <div className="planned-reference">
@@ -2160,19 +2221,54 @@ function ExecutionSheet({
             disabled={busy}
             onClick={async () => {
               if (!saved) return;
+              if (correcting && fixWho.responsibleId === null && !fixWho.reportedBy?.trim()) {
+                setError("Escribe el nombre de la persona que hizo la labor.");
+                return;
+              }
               setBusy(true);
+              setError("");
               try {
-                const execution = { ...saved, note, inputs: actual };
-                await mutate({
-                  type: "details",
-                  clientId: crypto.randomUUID(),
-                  lotId: lot.id,
-                  activityId: a.id,
-                  execution,
-                });
-                setSaved(execution);
+                const base = { ...saved, note, inputs: actual };
+                if (correcting) {
+                  const responsibleId =
+                    fixWho.responsibleId === undefined ? workspace.actorId : fixWho.responsibleId;
+                  const execution: Execution = {
+                    ...base,
+                    date: fixDate,
+                    outcome: fixOutcome,
+                    responsibleId,
+                    reportedBy: responsibleId === null ? fixWho.reportedBy?.trim() || undefined : undefined,
+                  };
+                  await mutate({
+                    type: "correct",
+                    clientId: crypto.randomUUID(),
+                    lotId: lot.id,
+                    activityId: a.id,
+                    execution: {
+                      id: execution.id,
+                      date: execution.date,
+                      outcome: execution.outcome,
+                      note: execution.note,
+                      inputs: execution.inputs,
+                      responsibleId: execution.responsibleId,
+                      reportedBy: execution.reportedBy,
+                    },
+                    reason: fixReason.trim() || undefined,
+                  });
+                  setSaved({ ...execution, correctedAt: new Date().toISOString() });
+                  notify("Registro corregido");
+                } else {
+                  await mutate({
+                    type: "details",
+                    clientId: crypto.randomUUID(),
+                    lotId: lot.id,
+                    activityId: a.id,
+                    execution: base,
+                  });
+                  setSaved(base);
+                  notify("Detalles guardados");
+                }
                 setDetails(false);
-                notify("Detalles guardados");
               } catch (e) {
                 setError(
                   e instanceof Error
@@ -2184,7 +2280,7 @@ function ExecutionSheet({
               }
             }}
           >
-            {busy ? "Guardando…" : "Guardar detalles"}
+            {busy ? "Guardando…" : correcting ? "Guardar corrección" : "Guardar detalles"}
           </button>
         </div>
       )}

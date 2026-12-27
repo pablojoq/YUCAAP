@@ -86,7 +86,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     db
       .from("lotes")
       .select(
-        `*,actividades_planificadas(${PLANNED_COLUMNS},planificada_productos(*),actividades_ejecutadas(*,ejecucion_productos(${EXECUTION_PRODUCT_COLUMNS})))`,
+        `*,actividades_planificadas(${PLANNED_COLUMNS},planificada_productos(*),actividades_ejecutadas(*,ejecucion_productos(${EXECUTION_PRODUCT_COLUMNS}),correcciones_ejecucion(creado_en)))`,
       )
       .eq("organizacion_id", org)
       .is("eliminado_en", null)
@@ -219,6 +219,11 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
                     ? undefined
                     : num(e.duracion_registro_seg),
                 capturedAt: text(e.capturado_en) || undefined,
+                correctedAt:
+                  rows(e.correcciones_ejecucion)
+                    .map((c) => text(c.creado_en))
+                    .sort()
+                    .pop() || undefined,
                 inputs: rows(e.ejecucion_productos)
                   .filter((p) => !p.eliminado_en)
                   .map((p) => ({
