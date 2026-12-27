@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type InputHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes } from "react";
 
 // Acepta coma o punto: el teclado decimal del iPhone en español muestra «,»
 // y un <input type="number"> la rechaza.
@@ -21,10 +21,12 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onC
 /** Campo decimal controlado que conserva lo escrito ("0,") mientras se teclea. */
 export function DecimalInput({ value, onValue, ...rest }: Props) {
   const [text, setText] = useState(show(value));
-  useEffect(() => {
+  // Si el valor cambia desde fuera (p. ej. «Usar dosis»), se refleja en el mismo render.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
     if (parseDecimal(text) !== value) setText(show(value));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  }
   return (
     <input
       {...rest}

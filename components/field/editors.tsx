@@ -16,7 +16,9 @@ import {
   type Command,
 } from "@/lib/field/domain";
 import { Sheet } from "./sheet";
-import { DecimalInput, decimalField, parseDecimal } from "./decimal-input";
+import { DecimalInput } from "./decimal-input";
+import { CatalogCard, CatalogSuggestions } from "./catalog";
+import { appCategory, compareDose, formatSfeDose, referenceDose, type CatalogEntry } from "@/lib/field/sfe";
 import { Icon } from "./icon";
 import { TimeSelector } from "./time-selector";
 import { DEFAULT_CONFIG, marginSentence, type PlanConfig } from "@/lib/field/timing";
@@ -56,35 +58,72 @@ export function DoseCalculator({ dose, unit }: { dose: number; unit: string }) {
     </div>
   );
 }
+// 0010 · referencia del catálogo SFE junto a la dosis de una labor.
+function SfeDoseHint({ product, dose, unit }: { product?: Product; dose?: number; unit: string }) {
+  const entry = product?.catalog;
+  if (!entry) return null;
+  const ref = referenceDose(entry);
+  const literal = entry.dosisEtiqueta ?? entry.dosisLiteral;
+  if (!ref && !literal && entry.situacion === "activo") return null;
+  const cmp = compareDose(dose, unit, ref);
+  return (
+    <p className={`sfe-hint${cmp && cmp !== "dentro" ? " warn" : ""}${entry.situacion === "cancelado" ? " danger" : ""}`}>
+      {entry.situacion === "cancelado" && "Registro SFE cancelado o suspendido. "}
+      {entry.situacion === "revisar" && "Registro SFE por aclarar. "}
+      {(ref || literal) && <>Ficha SFE: {ref ? formatSfeDose(ref) : literal}</>}
+      {cmp === "encima" && " · tu dosis está por encima"}
+      {cmp === "debajo" && " · tu dosis está por debajo"}
+    </p>
+  );
+}
 export function ProductForm({
   product,
   onSave,
   onCancel,
   owner = true,
+  catalog: catalogEnabled = true,
 }: {
   product?: Product;
   onSave: (p: Product) => Promise<void>;
   onCancel: () => void;
   owner?: boolean;
+  catalog?: boolean;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(product?.name ?? "");
+  const [ingredient, setIngredient] = useState(product?.ingredient ?? "");
+  const [category, setCategory] = useState(product?.category ?? "");
+  const [dose, setDose] = useState<number | undefined>(product?.dose);
+  const [unit, setUnit] = useState<string>(product?.doseUnit || "cc/ha");
+  const [entry, setEntry] = useState<CatalogEntry | undefined>(product?.catalog);
+  const [searching, setSearching] = useState(!product);
+  function pick(e: CatalogEntry) {
+    setEntry(e);
+    setName(e.marca.replace(/^CANCELADO\s*-\s*/i, "").slice(0, 120));
+    setIngredient((e.composicion ?? e.ingredientes ?? "").replace(/,\s*$/, "").slice(0, 160));
+    setCategory(appCategory(e));
+    const ref = referenceDose(e);
+    if (ref && !product?.dose) setUnit(ref.unit);
+    setSearching(false);
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const f = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
     try {
       await onSave({
         id: product?.id ?? crypto.randomUUID(),
-        name: String(f.get("name")),
-        ingredient: String(f.get("ingredient")),
-        category: String(f.get("category") || "Insumo"),
-        unit: String(f.get("unit")).split("/")[0],
-        dose: parseDecimal(f.get("dose")),
-        doseUnit: String(f.get("unit")),
+        name,
+        ingredient,
+        category: category || "Insumo",
+        unit: unit.split("/")[0],
+        dose,
+        doseUnit: unit,
         active: product?.active ?? true,
-      });
+        catalogId: entry?.id,
+        catalog: entry,
+      } as Product);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "No pudimos guardar el producto.",
@@ -102,28 +141,58 @@ export function ProductForm({
           required
           minLength={2}
           maxLength={120}
-          defaultValue={product?.name}
+          value={name}
+          autoComplete="off"
+          onChange={(e) => {
+            setName(e.target.value);
+            setSearching(true);
+          }}
+          placeholder="Escribe para buscar en el catálogo SFE"
         />
       </label>
+      {searching && (
+        <CatalogSuggestions query={name} enabled={catalogEnabled} onPick={pick} />
+      )}
+      {entry ? (
+        <CatalogCard
+          entry={entry}
+          onUse={(value, u) => {
+            setDose(value);
+            setUnit(u);
+          }}
+          onUnlink={() => setEntry(undefined)}
+        />
+      ) : (
+        catalogEnabled &&
+        product &&
+        !searching && (
+          <button type="button" className="text-button" onClick={() => setSearching(true)}>
+            <Icon name="search" />
+            Buscar este producto en el catálogo SFE
+          </button>
+        )
+      )}
       <label>
-        Ingrediente activo
+        Ingrediente activo o composición
         <input
           name="ingredient"
           maxLength={160}
-          defaultValue={product?.ingredient}
+          value={ingredient}
+          onChange={(e) => setIngredient(e.target.value)}
         />
       </label>
       <div className="form-pair">
         <label>
-          Dosis por hectárea
-          <input {...decimalField} name="dose" defaultValue={product?.dose} />
+          Dosis
+          <DecimalInput name="dose" value={dose} onValue={setDose} />
         </label>
         <label>
           Unidad
-          <select name="unit" defaultValue={product?.doseUnit || "cc/ha"}>
+          <select name="unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
             {doseUnits.map((u) => (
               <option key={u}>{u}</option>
             ))}
+            {!doseUnits.includes(unit as (typeof doseUnits)[number]) && <option>{unit}</option>}
             <option>unidad</option>
           </select>
         </label>
@@ -135,7 +204,8 @@ export function ProductForm({
           <input
             name="category"
             maxLength={80}
-            defaultValue={product?.category}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
           />
         </label>
       </details>
@@ -468,6 +538,7 @@ export function ActivityEditor({
                       </select>
                     </label>
                   </div>
+                  <SfeDoseHint product={p} dose={input.dose} unit={input.unit} />
                   {isSpray(draft) && <DoseCalculator dose={input.dose} unit={input.unit} />}
                 </div>
               );
@@ -560,6 +631,7 @@ export function ActivityEditor({
       {create && (
         <Sheet title="Crear producto" onClose={() => setCreate(false)}>
           <ProductForm
+            catalog={!workspace.demo}
             onCancel={() => setCreate(false)}
             onSave={async (p) => {
               await mutate({
