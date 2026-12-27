@@ -119,6 +119,8 @@ export type Execution = {
   indirect?: boolean;
   durationSec?: number;
   capturedAt?: string;
+  // 0009 · fecha de la última corrección, si la hubo.
+  correctedAt?: string;
 };
 export type Member = { id: string; name: string; role: string };
 // snapshot sólo existe en la demostración, para poder restaurar sin servidor.
@@ -366,7 +368,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     clientId: z.string().uuid(),
     lotId: z.string().min(1),
     activityId: z.string().min(1),
-    execution: executionSchema,
+    execution: executionSchema.extend({ id: z.string().min(1) }),
   }),
   z.object({
     type: z.literal("decision"),
@@ -417,6 +419,15 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("restorePlan"),
     clientId: z.string().uuid(),
     familyId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal("correct"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    activityId: z.string().min(1),
+    // Corrige un registro existente: su id viene del servidor (o de la demostración).
+    execution: executionSchema.extend({ id: z.string().min(1) }),
+    reason: z.string().trim().max(300).optional(),
   }),
   z.object({
     type: z.literal("annul"),
@@ -587,6 +598,33 @@ export function applyCommand(
         { id: lot.id, name: lot.name, reason: command.reason, snapshot: state.demo ? lot : undefined },
       ];
     }
+  }
+  if (command.type === "correct") {
+    const lot = state.lots.find((l) => l.id === command.lotId);
+    if (!lot) throw new Error("No encontramos este lote.");
+    const activity = lot.activities.find((a) => a.id === command.activityId);
+    if (!activity) throw new Error("No encontramos esta actividad.");
+    const saved = activity.executions.find((e) => e.id === command.execution.id);
+    if (!saved) throw new Error("El registro ya no está disponible.");
+    if (!canAnnul(workspace, saved))
+      throw new Error("Sólo puedes corregir tus registros de las últimas 24 horas.");
+    const next = command.execution;
+    if (next.date > todayISO()) throw new Error("La fecha no puede ser futura.");
+    if (
+      next.outcome === "completa" &&
+      activity.executions.some((e) => e.id !== saved.id && e.outcome === "completa")
+    )
+      throw new Error("Esta actividad ya tiene otro registro completo.");
+    saved.date = next.date;
+    saved.outcome = next.outcome;
+    saved.note = next.note;
+    saved.inputs = structuredClone(next.inputs);
+    if ("responsibleId" in next) {
+      saved.responsibleId = next.responsibleId ?? null;
+      saved.indirect = (next.responsibleId ?? null) !== (saved.registeredBy ?? workspace.actorId);
+    }
+    saved.reportedBy = next.reportedBy;
+    saved.correctedAt = new Date().toISOString();
   }
   if (
     command.type === "annul" ||

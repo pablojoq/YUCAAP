@@ -2485,3 +2485,16 @@ details[open] > summary {
   border-radius: 999px;
   padding: 4px 10px;
 }
+.correct-fields {
+  border: 1.5px solid var(--amber);
+  background: #fff8ea;
+  border-radius: 16px;
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+}
+.correct-fields legend {
+  font-weight: 800;
+  padding: 0 6px;
+}
