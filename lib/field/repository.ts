@@ -1,3 +1,4 @@
+import { catalogFromRow, type CatalogEntry } from "./sfe";
 import "server-only";
 import { cache } from "react";
 import { farmContext } from "@/lib/tenancy";
@@ -94,7 +95,7 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
     db
       .from("productos")
       .select(
-        "id,nombre_comercial,ingrediente_activo,categoria,unidad_base,dosis_recomendada_max,dosis_unidad,estado,eliminado_en",
+        "id,nombre_comercial,ingrediente_activo,categoria,unidad_base,dosis_recomendada_max,dosis_unidad,estado,eliminado_en,catalogo_id",
       )
       .eq("organizacion_id", org),
     db.rpc("lista_miembros", { org }),
@@ -120,6 +121,13 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
           : "CONNECTION",
       );
     }
+  // 0010 · fichas SFE de los productos vinculados.
+  const catalogIds = [...new Set(rows(products.data).map((p) => text(p.catalogo_id)).filter(Boolean))];
+  const catalog = new Map<string, CatalogEntry>();
+  if (catalogIds.length) {
+    const found = await db.from("catalogo_sfe").select("*").in("id", catalogIds);
+    for (const r of rows(found.data)) catalog.set(text(r.id), catalogFromRow(r));
+  }
   const adaptedPlans = rows(plans.data).map((p) => ({
     id: text(p.id),
     familyId: text(p.familia_id, text(p.id)),
@@ -174,6 +182,8 @@ export const loadWorkspace = cache(async (): Promise<Workspace> => {
           : num(p.dosis_recomendada_max),
       doseUnit: text(p.dosis_unidad),
       active: p.estado === "activo" && !p.eliminado_en,
+      catalogId: text(p.catalogo_id) || undefined,
+      catalog: catalog.get(text(p.catalogo_id)),
     })),
     lots: rows(lots.data).map((l) => {
       const plan = adaptedPlans.find((p) => p.id === l.programa_id);

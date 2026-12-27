@@ -59,6 +59,7 @@ import {
 import { browserSupabase } from "@/lib/supabase/client";
 import { FarmAccount } from "@/components/farm-account";
 import { DecimalInput, decimalField, parseDecimal } from "./decimal-input";
+import { CatalogCard } from "./catalog";
 import { Icon, activityIcon } from "./icon";
 import { Sheet } from "./sheet";
 import {
@@ -280,6 +281,11 @@ export function FieldApp({
   }, [message]);
   const mutate: Mutate = async (raw) => {
     const command = commandSchema.parse(raw);
+    // 0010 · la ficha SFE elegida no viaja al servidor (sólo su id), pero se conserva
+    // en pantalla hasta la siguiente carga.
+    const rawProduct = (raw as { product?: Product }).product;
+    if (command.type === "product" && rawProduct?.catalog)
+      (command.product as Product).catalog = rawProduct.catalog;
     const workspace = current.current;
     if (!workspace) throw new Error("Abre tu finca con conexión primero.");
     const next = applyCommand(workspace, command);
@@ -611,6 +617,19 @@ function Catalog({
                       ? p.ingredient || p.category
                       : "Retirado · historial conservado"}
                   </small>
+                  {!workspace.demo && (
+                    <span className={`catalog-tag sfe-${p.catalog?.situacion ?? "none"}`}>
+                      {!p.catalog
+                        ? "Sin ficha SFE"
+                        : p.catalog.situacion === "activo"
+                          ? `SFE · registro ${p.catalog.registro ?? ""}`
+                          : p.catalog.situacion === "cancelado"
+                            ? "Registro cancelado"
+                            : p.catalog.situacion === "revisar"
+                              ? "Registro por aclarar"
+                              : "Registro de grupo"}
+                    </span>
+                  )}
                 </span>
                 <Icon name="edit" />
               </button>
@@ -627,9 +646,13 @@ function Catalog({
           onClose={() => setEditing(undefined)}
         >
           {!workspace.planner && editing ? (
-            <p>La edición del catálogo corresponde al técnico o al administrador.</p>
+            <>
+              <p>La edición del catálogo corresponde al técnico o al administrador.</p>
+              {editing.catalog && <CatalogCard entry={editing.catalog} />}
+            </>
           ) : (
             <ProductForm
+              catalog={!workspace.demo}
               product={editing ?? undefined}
               onCancel={() => setEditing(undefined)}
               onSave={async (p) => {
@@ -2303,6 +2326,7 @@ function ExecutionSheet({
       {create && (
         <Sheet title="Crear producto" onClose={() => setCreate(false)}>
           <ProductForm
+            catalog={!workspace.demo}
             onCancel={() => setCreate(false)}
             onSave={async (p) => {
               await mutate({

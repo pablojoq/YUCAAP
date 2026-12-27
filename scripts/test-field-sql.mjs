@@ -1196,6 +1196,28 @@ await db.query("select set_config('request.jwt.claim.sub',$1,false)", [memberD])
 await assert.rejects(db.query("insert into correcciones_ejecucion(organizacion_id,ejecucion_id,usuario_id,antes,despues) values($1,$2,$3,'{}','{}')", [farmD, own9, memberD]));
 await db.exec("reset role");
 console.log("SQL 0009 OK: repetible; corrige fecha, resultado, quién y nota con historial antes/después y motivo; rechaza fechas futuras; miembro sólo lo suyo reciente; historial no editable directo.");
+// 0010: catálogo SFE de referencia y vínculo con productos.
+await db.exec("reset role");
+const migration10 = readFileSync("supabase/migrations/0010_catalogo_sfe.sql", "utf8");
+await db.exec(migration10);
+await db.exec(migration10);
+await db.exec(`insert into catalogo_sfe(id,situacion,registro,marca,dosis_literal,evidencia) values
+  ('P-1-1','activo','1','Producto Uno','1-2 Litros/Hectárea','B'),('F-2-1','cancelado','2','CANCELADO - Dos','1 Kg/200 L de agua','E')
+  on conflict (id) do update set marca=excluded.marca`);
+await db.exec("set role authenticated");
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [adminD]);
+assert.equal((await db.query("select count(*)::int n from catalogo_sfe")).rows[0].n, 2, "miembros leen el catálogo");
+await assert.rejects(db.query("insert into catalogo_sfe(id,situacion,marca) values('X','activo','X')"));
+await assert.rejects(db.query("update catalogo_sfe set marca='X'"));
+const linked = crypto.randomUUID();
+await callD(adminD, { type: "product", clientId: crypto.randomUUID(), product: { id: linked, name: "Producto Uno finca", ingredient: "", category: "Fertilizante", unit: "L", dose: 1, doseUnit: "L/ha", active: true, catalogId: "P-1-1" } });
+assert.equal((await asRoot("select catalogo_id from productos where id=$1", [linked]))[0].catalogo_id, "P-1-1");
+await callD(adminD, { type: "product", clientId: crypto.randomUUID(), product: { id: linked, name: "Producto Uno finca", ingredient: "", category: "Fertilizante", unit: "L", dose: 1, doseUnit: "L/ha", active: true, catalogId: "NO-EXISTE" } });
+assert.equal((await asRoot("select catalogo_id from productos where id=$1", [linked]))[0].catalogo_id, null, "un vínculo inexistente se ignora");
+await callD(adminD, { type: "product", clientId: crypto.randomUUID(), product: { id: linked, name: "Producto Uno finca", ingredient: "", category: "Fertilizante", unit: "L", dose: 1, doseUnit: "L/ha", active: true } });
+assert.equal((await asRoot("select catalogo_id from productos where id=$1", [linked]))[0].catalogo_id, null);
+await db.exec("reset role");
+console.log("SQL 0010 OK: repetible; catálogo legible por miembros y no editable; vínculo de producto guardado, inexistente ignorado y quitado.");
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

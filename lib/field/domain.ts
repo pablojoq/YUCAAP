@@ -1,3 +1,4 @@
+import type { CatalogEntry } from "./sfe";
 import { z } from "zod";
 import { addDays, agriculturalToday, daysBetween } from "@/lib/domain/schedule";
 import { calculatePlannedQuantity } from "@/lib/domain/recipe";
@@ -97,6 +98,9 @@ export type Product = {
   dose?: number;
   doseUnit?: string;
   active: boolean;
+  // 0010 · ficha del catálogo SFE vinculada (opcional).
+  catalogId?: string;
+  catalog?: CatalogEntry;
 };
 export type ActualInput = {
   productId: string;
@@ -305,6 +309,7 @@ export const productSchema = z.object({
   dose: z.number().nonnegative().optional(),
   doseUnit: z.string().max(40).optional(),
   active: z.boolean().default(true),
+  catalogId: z.string().max(40).optional(),
 });
 export const executionSchema = z.object({
   id: z.string().uuid(),
@@ -553,7 +558,13 @@ export function applyCommand(
       throw new Error("Ya existe un producto con ese nombre.");
     state.products = [
       ...state.products.filter((p) => p.id !== command.product.id),
-      command.product,
+      {
+        ...command.product,
+        // La ficha completa viene del servidor; se conserva si el vínculo no cambió.
+        catalog:
+          (command.product as Product).catalog ??
+          (existing?.catalogId === command.product.catalogId ? existing?.catalog : undefined),
+      },
     ];
   }
   if (command.type === "archivePlan" || command.type === "restorePlan") {
