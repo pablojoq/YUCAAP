@@ -184,10 +184,21 @@ function PlanGantt({
   stage: Stage;
   onOpen: (a: PlanActivity) => void;
 }) {
-  const [r0, r1] = stage === "todo" ? cycleRange(config, activities) : stageRange(stage, config);
-  // La etapa marca el horizonte inicial; labores fuera de él amplían la vista, nunca se recortan.
-  const min = Math.min(r0, ...activities.map((a) => a.day));
-  const max = Math.max(r1, ...activities.map((a) => a.endDay ?? a.day));
+  // En una etapa, la vista se ajusta a sus labores (con un pequeño margen) y conserva la
+  // siembra como referencia; el ciclo completo muestra hasta la cosecha.
+  const days = activities.flatMap((a) => [a.day, a.endDay ?? a.day]);
+  let min: number, max: number;
+  if (stage !== "todo" && days.length) {
+    const lo = Math.min(...days), hi = Math.max(...days);
+    const pad = Math.max(2, Math.round((hi - lo) * 0.08));
+    min = stage === "vegetativo" ? Math.min(0, lo - pad) : lo - pad;
+    max = stage === "preparacion" ? Math.max(0, hi + 1) : hi + pad;
+    if (stage === "vegetativo" && lo >= 0) min = 0;
+  } else {
+    const [r0, r1] = stage === "todo" ? cycleRange(config, activities) : stageRange(stage, config);
+    min = Math.min(r0, ...days);
+    max = Math.max(r1, ...days);
+  }
   const span = Math.max(1, max - min);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(300);
