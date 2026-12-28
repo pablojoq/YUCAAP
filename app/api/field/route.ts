@@ -54,13 +54,19 @@ export async function POST(request: Request) {
     if (previous) return NextResponse.json(previous.resultado);
     const next = applyCommand(workspace, command);
     let payload: unknown = command;
-    if (command.type === "createLot") {
-      const lot = next.lots.find((l) => l.id === command.clientId)!;
+    if (command.type === "createLot" || command.type === "syncLotPlan") {
+      const lotId = command.type === "createLot" ? command.clientId : command.lotId;
+      const lot = next.lots.find((l) => l.id === lotId)!;
+      // 0011: al actualizar un lote sólo viajan las labores nuevas; el servidor decide qué
+      // pendientes del plan anterior reemplaza.
+      const before = new Set(
+        workspace.lots.find((l) => l.id === lotId)?.activities.map((a) => a.id) ?? [],
+      );
       payload = {
         ...command,
         lotSnapshot: {
           ...lot,
-          activities: lot.activities.map((a) => ({
+          activities: lot.activities.filter((a) => !before.has(a.id)).map((a) => ({
             ...a,
             quantities: a.inputs.flatMap((i) => {
               const q = plannedQuantity(i, a, lot);

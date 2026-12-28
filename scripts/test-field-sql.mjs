@@ -1220,6 +1220,42 @@ await callD(adminD, { type: "product", clientId: crypto.randomUUID(), product: {
 assert.equal((await asRoot("select catalogo_id from productos where id=$1", [linked]))[0].catalogo_id, null);
 await db.exec("reset role");
 console.log("SQL 0010 OK: repetible; catálogo legible por miembros y no editable; vínculo de producto guardado, inexistente ignorado y quitado.");
+// 0011: actualizar un lote existente al plan nuevo.
+await db.exec("reset role");
+const migration11 = readFileSync("supabase/migrations/0011_sync_lot_plan.sql", "utf8");
+await db.exec(migration11);
+await db.exec(migration11);
+await db.exec("set role authenticated");
+{
+  const base = (name, day) => ({ ...activities[2], id: crypto.randomUUID(), name, day, inputs: [] });
+  const snap = (list) => list.map((a) => ({ ...a, id: crypto.randomUUID(), date: "2026-06-01", originalDate: "2026-06-01", quantities: [] }));
+  const famS = crypto.randomUUID(), lotS = crypto.randomUUID(), v2 = crypto.randomUUID();
+  const v1Acts = [base("Uno", 10), base("Dos", 20), base("Cuatro", 30)];
+  await callD(adminD, { type: "savePlan", clientId: famS, sourceId: null, familyId: famS, name: "Plan S", activities: v1Acts });
+  const lotSnap = snap(v1Acts);
+  await callD(adminD, { type: "createLot", clientId: lotS, name: "Lote S", areaHa: 1, plantingDate: "2026-05-22", variety: "Valencia", planId: famS, lotSnapshot: { activities: lotSnap } });
+  // «Uno» tiene registro y «Cuatro» se decidió no requerida: ambas se conservan.
+  await callD(memberD, { type: "execute", clientId: crypto.randomUUID(), lotId: lotS, activityId: lotSnap[0].id,
+    execution: { id: crypto.randomUUID(), date: "2026-06-01", outcome: "completa", note: "", inputs: [] } });
+  await callD(adminD, { type: "decision", clientId: crypto.randomUUID(), lotId: lotS, activityId: lotSnap[2].id, reason: "No hizo falta" });
+  const v2Acts = [base("Uno", 10), base("Tres", 25), base("Cuatro", 30)];
+  await callD(adminD, { type: "savePlan", clientId: v2, sourceId: famS, familyId: famS, name: "Plan S nuevo", activities: v2Acts });
+  const sync = { type: "syncLotPlan", clientId: crypto.randomUUID(), lotId: lotS, planId: v2, lotSnapshot: { activities: snap(v2Acts) } };
+  await assert.rejects(callD(memberD, { ...sync, clientId: crypto.randomUUID() }), /Acción del propietario/);
+  await callD(adminD, sync);
+  const live = async () => (await asRoot("select nombre from actividades_planificadas where lote_id=$1 and eliminado_en is null order by nombre", [lotS])).map((r) => r.nombre);
+  assert.deepEqual(await live(), ["Cuatro", "Tres", "Uno"], "se conserva lo registrado y lo decidido, se cambia lo pendiente, sin duplicar");
+  assert.equal((await asRoot("select count(*)::int n from actividades_ejecutadas where lote_id=$1 and eliminado_en is null", [lotS]))[0].n, 1, "el registro sigue vigente");
+  const lotRow = (await asRoot("select programa_id, plan_snapshot from lotes where id=$1", [lotS]))[0];
+  assert.equal(lotRow.programa_id, v2);
+  assert.equal(lotRow.plan_snapshot.version, 2);
+  // Repetir (mismo clientId) o volver a sincronizar no duplica.
+  await callD(adminD, sync);
+  await callD(adminD, { ...sync, clientId: crypto.randomUUID(), lotSnapshot: { activities: snap(v2Acts) } });
+  assert.deepEqual(await live(), ["Cuatro", "Tres", "Uno"], "repetible");
+}
+await db.exec("reset role");
+console.log("SQL 0011 OK: repetible; sólo administrador; conserva registros, decisiones y adicionales; reemplaza pendientes; sin duplicados; lote apunta al plan nuevo.");
 await db.close();
 console.log(
   "SQL OK: 0003/0004 repetibles; historia intacta; A/B misma finca y C aislado; RPC y RLS reales; miembro edita planes; último admin protegido; invitaciones nuevas/existentes, duplicadas, aceptadas, canceladas, vencidas; revocación; sin costos nuevos.",

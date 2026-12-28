@@ -17,6 +17,7 @@ import {
   AnnulExecution,
   ArchivedList,
   LotAdmin,
+  PlanUpdate,
   PlanAdmin,
   WhoPicker,
   whoLabel,
@@ -1422,6 +1423,7 @@ function LotView({
           {lot.planName} · v{lot.planVersion}
         </span>
       </div>
+      <PlanUpdate workspace={workspace} lot={lot} mutate={mutate} notify={notify} />
       <LotAdmin
         key={`${lot.id}-${lot.name}-${lot.areaHa}-${lot.variety}`}
         workspace={workspace}

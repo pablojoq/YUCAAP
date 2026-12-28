@@ -224,6 +224,38 @@ export function assignPlan(
     })),
   };
 }
+// 0011 · pasar un lote existente a otro plan (normalmente la versión nueva del suyo).
+// Se conserva lo que ya tiene historia (registros, decisiones, adicionales); lo pendiente
+// del plan anterior se reemplaza por las labores del plan nuevo, sin repetir nombres.
+const sameName = (a: string) => a.trim().toLocaleLowerCase("es");
+export function keepsHistory(a: LotActivity) {
+  return a.extra || a.decision !== "ninguna" || a.executions.length > 0;
+}
+export function planSync(lot: Lot, plan: Plan) {
+  const kept = lot.activities.filter(keepsHistory);
+  const removed = lot.activities.filter((a) => !keepsHistory(a));
+  const names = new Set(kept.map((a) => sameName(a.name)));
+  const fresh = assignPlan(plan, lot);
+  const added = fresh.activities.filter((a) => !names.has(sameName(a.name)));
+  const addedIds = new Set(added.map((a) => a.id));
+  return {
+    kept,
+    removed,
+    added: added.map((a) => ({
+      ...a,
+      dependsOn: a.dependsOn && addedIds.has(a.dependsOn) ? a.dependsOn : null,
+    })),
+  };
+}
+/** La versión más reciente de la familia del plan del lote, si es distinta de la que usa. */
+export function newerPlanFor(lot: Lot, plans: Plan[]) {
+  const current = plans.find((p) => p.id === lot.planId);
+  if (!current) return undefined;
+  const latest = plans
+    .filter((p) => p.familyId === current.familyId)
+    .reduce((a, b) => (b.version > a.version ? b : a), current);
+  return latest.id !== current.id && latest.activities.length ? latest : undefined;
+}
 export function latestExecution(a: LotActivity): Execution | undefined {
   return a.executions.at(-1);
 }
@@ -355,6 +387,12 @@ export const commandSchema = z.discriminatedUnion("type", [
     planId: z.string().min(1),
   }),
   z.object({
+    type: z.literal("syncLotPlan"),
+    clientId: z.string().uuid(),
+    lotId: z.string().min(1),
+    planId: z.string().min(1),
+  }),
+  z.object({
     type: z.literal("plantingDate"),
     clientId: z.string().uuid(),
     lotId: z.string().min(1),
@@ -472,6 +510,7 @@ export type Command = z.infer<typeof commandSchema>;
 // 0007 · espejo de los permisos de operar_campo.
 const ADMIN_COMMANDS = [
   "createLot",
+  "syncLotPlan",
   "plantingDate",
   "editLot",
   "archiveLot",
@@ -538,6 +577,24 @@ export function applyCommand(
       activities: sortedActivities(structuredClone(command.activities)),
       config: command.config ?? previous?.config,
     });
+  }
+  if (command.type === "syncLotPlan") {
+    const lot = state.lots.find((l) => l.id === command.lotId);
+    const plan = state.plans.find((p) => p.id === command.planId);
+    if (!lot) throw new Error("No encontramos el lote.");
+    if (!plan?.activities.length) throw new Error("Elige un plan con actividades.");
+    const { kept, added } = planSync(lot, plan);
+    state.lots = state.lots.map((l) =>
+      l.id === lot.id
+        ? {
+            ...l,
+            planId: plan.id,
+            planName: plan.name,
+            planVersion: plan.version,
+            activities: sortedActivities([...kept, ...added]),
+          }
+        : l,
+    );
   }
   if (command.type === "createLot") {
     const plan = state.plans.find((p) => p.id === command.planId);

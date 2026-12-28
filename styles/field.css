@@ -2631,3 +2631,47 @@ details[open] > summary {
   color: var(--red);
   font-weight: 700;
 }
+/* 0011 · Actualizar lote al plan nuevo */
+.plan-update {
+  display: grid;
+  gap: 0.6rem;
+  border: 1.5px solid var(--amber);
+  background: #fff8ea;
+  padding: 0.9rem 1rem;
+  border-radius: 18px;
+  margin: 0.6rem 0;
+}
+.plan-update p {
+  margin: 0;
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.plan-update .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.sync-summary {
+  list-style: none;
+  margin: 0.6rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.sync-summary li {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+}
+.sync-summary .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.sync-lead {
+  display: block;
+  font-weight: 600;
+}
