@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  keepsHistory,
+  newerPlanFor,
+  planSync,
   activitySchema,
   adoptionMetrics,
   applyCommand,
@@ -441,5 +444,55 @@ describe("corregir registros (0009)", () => {
     member.lots[0].activities.find((a) => a.id === activity.id)!.executions[0] = old;
     expect(() => applyCommand(member, { type: "correct", clientId: crypto.randomUUID(), lotId: lot.id, activityId: activity.id,
       execution: { ...old, outcome: "parcial" } })).toThrow(/24 horas/);
+  });
+});
+describe("0011 · actualizar un lote al plan nuevo", () => {
+  it("conserva lo registrado y lo decidido, cambia lo pendiente y no duplica", () => {
+    let state = demoWorkspace();
+    const lot = state.lots[0];
+    const plan = state.plans.find((p) => p.id === lot.planId)!;
+    const fresh = lot.activities.filter((a) => !keepsHistory(a));
+    const names0 = new Set(lot.activities.map((a) => a.name));
+    const [first, second, third] = fresh.filter((a) => names0.has(a.name));
+    state = applyCommand(state, {
+      type: "execute",
+      clientId: crypto.randomUUID(),
+      lotId: lot.id,
+      activityId: first.id,
+      execution: { id: crypto.randomUUID(), date: lot.plantingDate, outcome: "completa", note: "", inputs: [] },
+    });
+    state = applyCommand(state, {
+      type: "decision",
+      clientId: crypto.randomUUID(),
+      lotId: lot.id,
+      activityId: second.id,
+      reason: "No hizo falta",
+    });
+    const kept = state.lots[0].activities.filter(keepsHistory).map((a) => a.id);
+    // Plan nuevo: sin la tercera labor y con una labor nueva.
+    const activities = plan.activities
+      .filter((a) => a.name !== third.name)
+      .concat({ ...plan.activities[0], id: crypto.randomUUID(), name: "Labor nueva", day: 40, endDay: undefined, dependsOn: null });
+    state = applyCommand(state, {
+      type: "savePlan",
+      clientId: crypto.randomUUID(),
+      sourceId: plan.id,
+      familyId: plan.familyId,
+      name: "Plan nuevo",
+      activities,
+    });
+    const newer = newerPlanFor(state.lots[0], state.plans)!;
+    expect(newer.name).toBe("Plan nuevo");
+    const preview = planSync(state.lots[0], newer);
+    expect(preview.kept.map((a) => a.id).sort()).toEqual([...kept].sort());
+    state = applyCommand(state, { type: "syncLotPlan", clientId: crypto.randomUUID(), lotId: lot.id, planId: newer.id });
+    const after = state.lots[0];
+    expect(after.planName).toBe("Plan nuevo");
+    expect(newerPlanFor(after, state.plans)).toBeUndefined();
+    for (const id of kept) expect(after.activities.some((a) => a.id === id)).toBe(true);
+    expect(after.activities.some((a) => a.name === "Labor nueva")).toBe(true);
+    expect(after.activities.some((a) => a.name === third.name && !keepsHistory(a))).toBe(false);
+    const names = after.activities.map((a) => a.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
   });
 });

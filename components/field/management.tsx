@@ -5,6 +5,9 @@ import { useState, type ReactNode } from "react";
 import {
   adoptionMetrics,
   canAnnul,
+  newerPlanFor,
+  planSync,
+  todayISO,
   type Execution,
   type Lot,
   type LotActivity,
@@ -605,6 +608,104 @@ export function AdoptionPanel({ workspace }: { workspace: Workspace }) {
         <p className="small-text">
           El tiempo se mide desde esta versión; {m.total - m.measured} registro(s) anteriores no lo tienen.
         </p>
+      )}
+    </section>
+  );
+}
+
+// 0011 · Aviso en el lote cuando su plan tiene una versión más reciente.
+export function PlanUpdate({
+  workspace,
+  lot,
+  mutate,
+  notify,
+}: {
+  workspace: Workspace;
+  lot: Lot;
+  mutate: Mutate;
+  notify: (s: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const newer = workspace.owner ? newerPlanFor(lot, workspace.plans) : undefined;
+  if (!newer) return null;
+  const { kept, removed, added } = planSync(lot, newer);
+  const today = todayISO();
+  const late = added.filter((a) => a.endDate < today).length;
+  return (
+    <section className="plan-update surface">
+      <p>
+        <Icon name="plan" />
+        <span>
+          El plan tiene una versión nueva: <strong>{newer.name} · v{newer.version}</strong>
+        </span>
+      </p>
+      <button type="button" className="button secondary" onClick={() => setOpen(true)}>
+        Actualizar lote al plan nuevo
+      </button>
+      {open && (
+        <Sheet title="Actualizar lote al plan nuevo" onClose={() => setOpen(false)}>
+          <p className="sync-lead">
+            {`${lot.name} pasará de «${lot.planName} · v${lot.planVersion}» a «${newer.name} · v${newer.version}».`}
+          </p>
+          <ul className="sync-summary">
+            <li>
+              <Icon name="check" />
+              <span>
+                <strong>Se conservan {kept.length}</strong> labores con registro, decisión o adicionales.
+              </span>
+            </li>
+            <li>
+              <Icon name="trash" />
+              <span>
+                <strong>Se quitan {removed.length}</strong> labores pendientes del plan anterior.
+              </span>
+            </li>
+            <li>
+              <Icon name="plus" />
+              <span>
+                <strong>Se agregan {added.length}</strong> labores del plan nuevo
+                {late > 0 && (
+                  <>
+                    ; {late} ya pasaron su fecha y aparecerán como atrasadas para que las registres o marques
+                    «no requerida»
+                  </>
+                )}
+                .
+              </span>
+            </li>
+          </ul>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="form-actions">
+            <button type="button" className="button secondary" onClick={() => setOpen(false)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await mutate({ type: "syncLotPlan", clientId: crypto.randomUUID(), lotId: lot.id, planId: newer.id });
+                  notify("Lote actualizado al plan nuevo");
+                  setOpen(false);
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "No pudimos actualizar el lote.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? "Actualizando…" : "Actualizar lote"}
+            </button>
+          </div>
+        </Sheet>
       )}
     </section>
   );
