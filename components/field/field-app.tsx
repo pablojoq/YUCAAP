@@ -1748,6 +1748,18 @@ function Today({
   );
 }
 
+// Insumos previstos como punto de partida del registro: cada uno se marca «Se aplicó»
+// o «No se aplicó», y la cantidad se ajusta a lo real.
+const ACTUAL_UNITS = ["cc", "ml", "L", "g", "kg", "unidad"];
+function plannedActual(a: LotActivity, lot: Lot): Execution["inputs"] {
+  return a.inputs.map((i) => {
+    const q = plannedQuantity(i, a, lot);
+    if (q && ACTUAL_UNITS.includes(q.unit))
+      return { productId: i.productId, unit: q.unit, amount: Math.round(q.value * 1000) / 1000, applied: true };
+    const base = i.unit.split("/")[0];
+    return { productId: i.productId, unit: ACTUAL_UNITS.includes(base) ? base : "unidad", applied: true };
+  });
+}
 function ExecutionSheet({
   activity: a,
   lot,
@@ -1772,7 +1784,7 @@ function ExecutionSheet({
   const [note, setNote] = useState(existing?.note ?? "");
   const [reason, setReason] = useState("");
   const [actual, setActual] = useState<Execution["inputs"]>(
-    existing?.inputs ?? [],
+    existing?.inputs?.length ? existing.inputs : plannedActual(a, lot),
   );
   const [picker, setPicker] = useState(false);
   const [create, setCreate] = useState(false);
@@ -1916,7 +1928,7 @@ function ExecutionSheet({
               setFixWho(whoOf(saved));
               setFixReason("");
               setNote(saved.note);
-              setActual(saved.inputs);
+              setActual(saved.inputs.length ? saved.inputs : plannedActual(a, lot));
               setDetails(true);
             }}
           >
@@ -2132,43 +2144,37 @@ function ExecutionSheet({
           )}
           <h3>Lo que realmente utilizaste</h3>
           {a.inputs.length > 0 && (
-            <div className="planned-reference">
-              <span className="eyebrow">Previsto para este lote</span>
-              {a.inputs.map((i) => {
-                const q = plannedQuantity(i, a, lot);
-                return (
-                  <div key={i.productId}>
-                    <strong>
-                      {
-                        workspace.products.find((p) => p.id === i.productId)
-                          ?.name
-                      }
-                    </strong>
-                    <span>
-                      {q ? `${q.value} ${q.unit}` : `${i.dose} ${i.unit}`}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            <p className="small-text">
+              Empiezan los insumos previstos. Desmarca «Se aplicó» si alguno no se usó y ajusta las cantidades.
+            </p>
           )}
-          {actual.map((i, index) => (
-            <div className="input-editor" key={i.productId}>
+          {actual.map((i, index) => {
+            const plan = a.inputs.find((x) => x.productId === i.productId);
+            const q = plan ? plannedQuantity(plan, a, lot) : null;
+            return (
+            <div className={`input-editor${i.applied ? "" : " not-applied"}`} key={i.productId}>
               <div className="row-between">
                 <strong>
                   {workspace.products.find((p) => p.id === i.productId)?.name ??
                     "Producto"}
                 </strong>
-                <button
-                  className="icon-button"
-                  onClick={() =>
-                    setActual(actual.filter((_, k) => k !== index))
-                  }
-                  aria-label="Quitar producto"
-                >
-                  <Icon name="close" />
-                </button>
+                {!plan && (
+                  <button
+                    className="icon-button"
+                    onClick={() =>
+                      setActual(actual.filter((_, k) => k !== index))
+                    }
+                    aria-label="Quitar producto"
+                  >
+                    <Icon name="close" />
+                  </button>
+                )}
               </div>
+              <small className="planned-line">
+                {plan
+                  ? `Previsto: ${q ? `${q.value} ${q.unit}` : `${plan.dose} ${plan.unit}`}`
+                  : "Producto adicional"}
+              </small>
               <label className="checkbox-label">
                 <input
                   type="checkbox"
@@ -2181,7 +2187,7 @@ function ExecutionSheet({
                     )
                   }
                 />
-                Sí se utilizó
+                Se aplicó
               </label>
               {i.applied ? (
                 <div className="form-pair">
@@ -2214,7 +2220,7 @@ function ExecutionSheet({
                 </div>
               ) : (
                 <label>
-                  Motivo
+                  No se aplicó · motivo (opcional)
                   <input
                     value={i.reason ?? ""}
                     onChange={(e) =>
@@ -2228,7 +2234,8 @@ function ExecutionSheet({
                 </label>
               )}
             </div>
-          ))}
+            );
+          })}
           <button className="button secondary" onClick={() => setPicker(true)}>
             <Icon name="plus" />
             Agregar producto utilizado

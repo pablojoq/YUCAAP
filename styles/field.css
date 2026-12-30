@@ -2675,3 +2675,14 @@ details[open] > summary {
   display: block;
   font-weight: 600;
 }
+/* Insumos del registro: previsto y no aplicado */
+.planned-line {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: -0.2rem 0 0.3rem;
+}
+.input-editor.not-applied {
+  opacity: 0.8;
+  border-style: dashed;
+}
